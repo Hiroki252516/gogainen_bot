@@ -59,6 +59,7 @@ def _ensure_lightweight_schema_updates() -> None:
             ("retest_cycles_completed", "INTEGER"),
             ("consent_document_version", "VARCHAR(80)"),
             ("consented_at", datetime_type),
+            ("participant_code", "VARCHAR(64)"),
         ],
         "participant_surveys": [
             ("survey_version", "VARCHAR(80)"),
@@ -112,6 +113,10 @@ def _ensure_lightweight_schema_updates() -> None:
                 if name not in existing_columns:
                     connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {column_type}"))
         if "participants" in existing_tables:
+            connection.execute(text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_participants_participant_code "
+                "ON participants (participant_code)"
+            ))
             _ensure_participant_code_capacity(connection, dialect_name)
             _ensure_protocol_id_capacity(
                 connection,

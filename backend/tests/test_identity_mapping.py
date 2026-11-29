@@ -47,7 +47,7 @@ def test_invalid_research_codes_are_not_echoed_or_persisted(research_code):
     assert not Path(get_settings().identity_mapping_path).exists()
 
 
-def test_registration_discards_research_code_and_uses_generated_id_and_display_code():
+def test_registration_saves_participant_code_and_uses_generated_id_and_display_code():
     key = str(uuid4())
     research_code = "001202611120001"
     response = register(research_code, key)
@@ -66,27 +66,29 @@ def test_registration_discards_research_code_and_uses_generated_id_and_display_c
         assert participant.id == participant_id
         assert participant.display_code == response.json()["display_code"]
         assert participant.test_content_mode == "four_topic_fundamentals"
-        assert participant.consent_document_version == "consent-2026-11-27-generated-participant-id-v1"
+        assert participant.consent_document_version == "consent-2026-11-29-participant-code-research-data-v1"
         record = db.query(IdempotencyRecord).filter_by(idempotency_key=key).one()
         expected_hash = request_fingerprint({
             "assignment_code": "A",
             "consent_checked": True,
-            "consent_document_version": "consent-2026-11-27-generated-participant-id-v1",
+            "participant_code": research_code,
+            "consent_document_version": "consent-2026-11-29-participant-code-research-data-v1",
         })
         assert record.request_hash == expected_hash
         assert record.response_json["participant_id"] == participant_id
         assert research_code not in json.dumps(record.response_json)
         assert db.query(ParticipantSession).filter_by(participant_id=participant_id).count() == 1
+        assert participant.participant_code == research_code
         assert participant_code_not_persisted(db, research_code)
 
     for path in (f"/api/admin/participants/{participant_id}/logs.csv", f"/api/admin/participants/{participant_id}/logs.xlsx"):
         exported = client.get(path)
         assert exported.status_code == 200
-        assert response.json()["display_code"] in exported.headers["content-disposition"]
+        assert research_code in exported.headers["content-disposition"]
         if path.endswith(".csv"):
             assert b"participant_code" in exported.content.splitlines()[0]
             assert participant_id.encode() in exported.content
-            assert research_code.encode() not in exported.content
+            assert research_code.encode() in exported.content
 
     anonymous = TestClient(app)
     assert anonymous.get(f"/api/participants/{participant_id}/presurvey").status_code == 401
@@ -96,15 +98,13 @@ def test_registration_discards_research_code_and_uses_generated_id_and_display_c
     assert replay.status_code == 200
     assert replay.json() == response.json()
     replay_with_different_code = register("987654321", key)
-    assert replay_with_different_code.status_code == 200
-    assert replay_with_different_code.json() == response.json()
+    assert replay_with_different_code.status_code == 409
     with SessionLocal() as db:
         assert db.query(Participant).filter_by(id=participant_id).count() == 1
-        assert db.query(ParticipantSession).filter_by(participant_id=participant_id).count() == 3
+        assert db.query(ParticipantSession).filter_by(participant_id=participant_id).count() == 2
 
     duplicate = register(research_code)
-    assert duplicate.status_code == 200
-    assert duplicate.json()["participant_id"] != participant_id
+    assert duplicate.status_code == 409
 
 
 def participant_code_not_persisted(db, research_code):

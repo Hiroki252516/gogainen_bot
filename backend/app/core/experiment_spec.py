@@ -7,9 +7,16 @@ from fastapi import HTTPException
 from app.core.question_sets import LEARNING_CONTENT_VERSION
 
 
-CURRENT_EXPERIMENT_SPEC_VERSION = 65
-CURRENT_PROTOCOL_ID = "experiment-plan-2026-11-27-generated-participant-id-v1"
-PREVIOUSLY_ACTIVE_EXPERIMENT_PROTOCOLS = frozenset({
+CURRENT_EXPERIMENT_SPEC_VERSION = 66
+CURRENT_PROTOCOL_ID = "experiment-plan-2026-11-29-participant-code-research-data-v1"
+RESUMABLE_HISTORICAL_EXPERIMENT_PROTOCOLS = frozenset({
+    (
+        64,
+        "experiment-plan-2026-11-23-participant-code-primary-identifier-presurvey-weekly-frequency-understanding-anchor-v1",
+    ),
+    (65, "experiment-plan-2026-11-27-generated-participant-id-v1"),
+})
+PARTICIPANT_CODE_IDENTIFIER_PROTOCOLS = frozenset({
     (
         64,
         "experiment-plan-2026-11-23-participant-code-primary-identifier-presurvey-weekly-frequency-understanding-anchor-v1",
@@ -17,7 +24,7 @@ PREVIOUSLY_ACTIVE_EXPERIMENT_PROTOCOLS = frozenset({
 })
 ACTIVE_EXPERIMENT_PROTOCOLS = frozenset({
     (CURRENT_EXPERIMENT_SPEC_VERSION, CURRENT_PROTOCOL_ID),
-    *PREVIOUSLY_ACTIVE_EXPERIMENT_PROTOCOLS,
+    *RESUMABLE_HISTORICAL_EXPERIMENT_PROTOCOLS,
 })
 MAX_POST_PRETEST_TESTS = 2
 MAX_LEARNING_CONFIRMATION_ATTEMPTS = 1
@@ -34,12 +41,16 @@ def uses_participant_code_identifier(participant: Any) -> bool:
     return (
         participant.experiment_spec_version,
         getattr(participant, "protocol_id", None),
-    ) in PREVIOUSLY_ACTIVE_EXPERIMENT_PROTOCOLS
+    ) in PARTICIPANT_CODE_IDENTIFIER_PROTOCOLS
 
 
 def participant_code_for_record(participant: Any) -> str | None:
-    """Expose the stored code only for records created under the code-ID protocol."""
-    return participant.id if uses_participant_code_identifier(participant) else None
+    """Return the code for protocols that store it, without changing historical rows."""
+    if uses_participant_code_identifier(participant):
+        return participant.id
+    if is_current_registration(participant):
+        return getattr(participant, "participant_code", None)
+    return None
 
 
 def can_resume(participant: Any) -> bool:

@@ -247,7 +247,7 @@ class ParticipantCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     assignment_code: str | None = None
     consent_checked: bool = False
-    research_code: str = Field(validation_alias=AliasChoices("research_code", "participant_code"))
+    participant_code: str = Field(validation_alias=AliasChoices("participant_code", "research_code"))
 
 
 class AttemptPayload(BaseModel):
@@ -360,7 +360,7 @@ async def api_create_participant(
 ) -> dict:
     if not payload.consent_checked:
         raise HTTPException(400, "同意書への同意が必要です。")
-    identity_mapping.validate_research_code(payload.research_code)
+    identity_mapping.validate_participant_code(payload.participant_code)
     validate_session_configuration()
     normalized_key = normalize_idempotency_key(idempotency_key)
     registration_key = normalized_key or str(uuid4())
@@ -369,7 +369,7 @@ async def api_create_participant(
 
     def operation() -> dict:
         try:
-            participant = create_participant(db, payload.assignment_code, payload.consent_checked, payload.research_code)
+            participant = create_participant(db, payload.assignment_code, payload.consent_checked, payload.participant_code)
         except OperationalError as exc:
             _raise_database_unavailable(db, exc)
         return {
@@ -386,6 +386,7 @@ async def api_create_participant(
             key=registration_key,
             participant_id=None,
             request_data={"assignment_code": payload.assignment_code, "consent_checked": payload.consent_checked,
+                          "participant_code": payload.participant_code,
                           "consent_document_version": identity_mapping.CONSENT_DOCUMENT_VERSION},
             operation=operation,
         )

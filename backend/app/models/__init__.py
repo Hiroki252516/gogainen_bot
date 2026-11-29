@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -21,8 +21,10 @@ class Base(DeclarativeBase):
 
 class Participant(Base):
     __tablename__ = "participants"
+    __table_args__ = (Index("uq_participants_participant_code", "participant_code", unique=True),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    participant_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     show_pretest_results: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     show_retest_results: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     show_question_reviews: Mapped[bool | None] = mapped_column(Boolean, nullable=True)

@@ -438,7 +438,7 @@ export default function AdminPage() {
           <table className="table">
             <thead>
               <tr>
-                <th>表示コード / ID</th>
+                <th>参加者用コード / 表示コード / ID</th>
                 <th>条件</th>
                 <th>テスト問題モード</th>
                 <th>進捗</th>
@@ -453,8 +453,8 @@ export default function AdminPage() {
               {activeParticipants.map((p) => (
                 <tr key={p.participant_id}>
                   <td>
-                    <div>{p.display_code}</div>
-                    <div className="muted">{p.participant_code ? `旧コード: ${p.participant_code}` : `ID: ${p.participant_id}`}</div>
+                    <div>{p.participant_code ? `参加者用コード: ${p.participant_code}` : p.display_code}</div>
+                    <div className="muted">{`表示コード: ${p.display_code} / ID: ${p.participant_id}`}</div>
                   </td>
                   <td>{displayGroupCondition(p.group_condition)}</td>
                   <td>{p.test_content_mode_label || p.test_content_mode || "旧記録"}</td>
@@ -495,7 +495,7 @@ export default function AdminPage() {
               <div className="notice">
                 <strong>
                   {participantLog.participant.participant_code
-                    ? `旧仕様の参加者コード: ${participantLog.participant.participant_code}`
+                    ? `参加者用コード: ${participantLog.participant.participant_code}`
                     : `参加者ID: ${participantLog.participant.participant_id}`}
                   {` / 表示コード: ${participantLog.participant.display_code}`}
                 </strong>
