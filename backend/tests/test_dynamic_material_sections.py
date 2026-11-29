@@ -1,5 +1,6 @@
 import asyncio
 import copy
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -124,11 +125,13 @@ def test_both_groups_prompt_allows_free_outline_without_fixed_headings(group, ki
 
 
 @pytest.mark.parametrize("group,kind", [("control", None), ("proposed", "M1")])
-def test_invalid_outline_retries_with_same_backend_and_stops_at_three(monkeypatch, group, kind):
+def test_invalid_outline_retries_once_then_returns_first_candidate(monkeypatch, group, kind):
     data = payload(kind, group)
     valid = asyncio.run(MockAIBackend().generate_tutoring_turn(data))
     invalid = copy.deepcopy(valid)
     invalid["tutor_message"] += "\n\n### 空のセクション"
+    invalid_retry = copy.deepcopy(invalid)
+    invalid_retry["tutor_message"] += "\n\n### 2回目の空セクション"
     requests = []
 
     async def fake_call(db, purpose, request):
@@ -143,15 +146,109 @@ def test_invalid_outline_retries_with_same_backend_and_stops_at_three(monkeypatc
     assert requests[1]["mandatory_element_retry"]["missing"] == ["tutor_message:section_body_empty:3"]
 
     async def always_invalid(db, purpose, request):
-        requests.append(request)
-        return invalid
+        requests.append(copy.deepcopy(request))
+        return invalid if len(requests) == 1 else invalid_retry
 
     requests.clear()
     monkeypatch.setattr(experiment, "_ai_call", always_invalid)
+    result, validation = asyncio.run(experiment._generate_validated_tutoring_turn(None, data))
+    assert result["tutor_message"] == invalid["tutor_message"]
+    assert validation["valid"] is False
+    assert validation["attempts"] == validation["generation_calls"] == 2
+    assert validation["fallback_used"] is True
+    assert validation["fallback_reason"] == "validation_failed"
+    assert validation["returned_attempt"] == 1
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize(
+    "retry_error",
+    [
+        pytest.param(
+            lambda: HTTPException(status_code=503, detail={"error_code": "schema_validation_failed"}),
+            id="http-error",
+        ),
+        pytest.param(lambda: RuntimeError("generation failed"), id="unexpected-error"),
+    ],
+)
+def test_retry_generation_error_returns_first_displayable_candidate(monkeypatch, retry_error):
+    data = payload("M1", "proposed")
+    candidate = asyncio.run(MockAIBackend().generate_tutoring_turn(data))
+    candidate["tutor_message"] += "\n\n### 空のセクション"
+    requests = []
+
+    async def fail_retry(db, purpose, request):
+        requests.append(copy.deepcopy(request))
+        if len(requests) == 1:
+            return candidate
+        raise retry_error()
+
+    monkeypatch.setattr(experiment, "_ai_call", fail_retry)
+    result, validation = asyncio.run(experiment._generate_validated_tutoring_turn(None, data))
+
+    assert result["tutor_message"] == candidate["tutor_message"]
+    assert validation["valid"] is False
+    assert validation["attempts"] == 1
+    assert validation["generation_calls"] == 2
+    assert validation["fallback_used"] is True
+    assert validation["fallback_reason"] == "retry_generation_failed"
+    assert validation["returned_attempt"] == 1
+    assert len(requests) == 2
+
+
+def test_no_displayable_candidate_after_two_attempts_keeps_generation_error(monkeypatch):
+    data = payload("M1", "proposed")
+    empty = asyncio.run(MockAIBackend().generate_tutoring_turn(data))
+    empty["tutor_message"] = "  "
+    calls = []
+
+    async def always_empty(db, purpose, request):
+        calls.append(copy.deepcopy(request))
+        return empty
+
+    monkeypatch.setattr(experiment, "_ai_call", always_empty)
     with pytest.raises(HTTPException) as caught:
         asyncio.run(experiment._generate_validated_tutoring_turn(None, data))
+
     assert caught.value.status_code == 503
-    assert len(requests) == 3
+    assert caught.value.detail["error_code"] == "teaching_contract_invalid"
+    assert len(calls) == 2
+
+
+def test_tutor_turn_persists_fallback_validation_audit():
+    validation = {
+        "valid": False,
+        "attempts": 2,
+        "generation_calls": 2,
+        "fallback_used": True,
+        "fallback_reason": "validation_failed",
+        "returned_attempt": 1,
+    }
+    context = {
+        "session": SimpleNamespace(id="session-1"),
+        "participant": SimpleNamespace(group_condition="proposed"),
+        "position": {"learning_stage": "conceptual_change", "learning_stage_label": "概念の修正"},
+        "spec": {"body": "学習対象を説明してください。"},
+        "practice_question": {"id": "question-1", "body": "確認問題"},
+        "turn_count": 0,
+        "payload": payload("M1", "proposed"),
+        "learning_content_version": "test-v1",
+    }
+    generated = {
+        "tutor_message": "## 記憶プロセス\n\n### 説明\n情報を保存し、必要なときに取り出して使います。",
+        "teaching_strategy": "belief_revision",
+        "mandatory_elements": {},
+        "teaching_contract": {},
+        "output_metrics": {},
+    }
+
+    turn = experiment._tutor_turn_from_generation(
+        context, generated, validation, material_generation_ms=10
+    )
+
+    assert turn.diagnosis_json["generation_validation"] == validation
+    assert turn.diagnosis_json["generation_attempts"] == 2
+    assert turn.diagnosis_json["generation_calls"] == 2
 
 
 def test_control_retry_gets_structure_errors_without_diagnostic_contract():

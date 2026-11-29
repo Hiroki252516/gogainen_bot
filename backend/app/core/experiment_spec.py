@@ -7,8 +7,8 @@ from fastapi import HTTPException
 from app.core.question_sets import LEARNING_CONTENT_VERSION
 
 
-CURRENT_EXPERIMENT_SPEC_VERSION = 65
-CURRENT_PROTOCOL_ID = "experiment-plan-2026-11-27-generated-participant-id-v1"
+CURRENT_EXPERIMENT_SPEC_VERSION = 66
+CURRENT_PROTOCOL_ID = "experiment-plan-2026-11-29-two-attempt-material-fallback-v1"
 PREVIOUSLY_ACTIVE_EXPERIMENT_PROTOCOLS = frozenset({
     (
         64,

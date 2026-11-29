@@ -33,14 +33,15 @@ client = TestClient(app)
 def test_current_protocol_id_fits_participant_schema():
     protocol_column = Participant.__table__.c.protocol_id
 
-    assert CURRENT_EXPERIMENT_SPEC_VERSION == 65
-    assert CURRENT_PROTOCOL_ID == "experiment-plan-2026-11-27-generated-participant-id-v1"
+    assert CURRENT_EXPERIMENT_SPEC_VERSION == 66
+    assert CURRENT_PROTOCOL_ID == "experiment-plan-2026-11-29-two-attempt-material-fallback-v1"
     assert protocol_column.type.length >= len(CURRENT_PROTOCOL_ID)
 
 
 @pytest.mark.parametrize(
     ("version", "protocol_id"),
     [
+        (65, "experiment-plan-2026-11-27-generated-participant-id-v1"),
         (64, "experiment-plan-2026-11-23-participant-code-primary-identifier-presurvey-weekly-frequency-understanding-anchor-v1"),
         (63, "experiment-plan-2026-11-23-participant-code-primary-identifier-v1"),
         (63, "experiment-plan-2026-11-23-presurvey-weekly-frequency-understanding-anchor-v1"),
@@ -392,7 +393,7 @@ def test_current_effective_prompts_and_schema_lock_backend_strategy(monkeypatch,
         assert "teaching_strategy はbackendで指定された" not in captured["prompt"]
 
 
-def test_strategy_mismatch_is_retried_then_rejected_without_mock_fallback(monkeypatch):
+def test_strategy_mismatch_is_retried_then_returned_with_fallback_audit(monkeypatch):
     payload = {"group_condition": "proposed", "active_misconception_type": "M1", "term": {"label": "記憶プロセス", "description": "情報を保存して検索します。"}}
     attempts = []
     async def fake_call(db, purpose, sent):
@@ -402,11 +403,15 @@ def test_strategy_mismatch_is_retried_then_rejected_without_mock_fallback(monkey
         return result
     monkeypatch.setattr(experiment, "_ai_call", fake_call)
     monkeypatch.setattr(experiment, "_attach_generation_validation", lambda *_: None)
-    with pytest.raises(HTTPException) as error:
-        asyncio.run(experiment._generate_validated_tutoring_turn(None, payload))
-    assert error.value.status_code == 503
-    assert "teaching_strategy.mismatch" in error.value.detail["missing"]
-    assert attempts == [1, 2, 3]
+    result, validation = asyncio.run(experiment._generate_validated_tutoring_turn(None, payload))
+    assert result["teaching_strategy"] == strategy_for("M1", None, "proposed")
+    assert validation["valid"] is False
+    assert "teaching_strategy.mismatch" in validation["missing"]
+    assert validation["attempts"] == validation["generation_calls"] == 2
+    assert validation["fallback_used"] is True
+    assert validation["fallback_reason"] == "validation_failed"
+    assert validation["returned_attempt"] == 1
+    assert attempts == [1, 2]
     for backend in (AIBackend, MockAIBackend, CodexAppServerBackend):
         for retired in ("diagnose_answer", "grade_response", "generate_feedback", "summarize_learner_state"):
             assert not hasattr(backend, retired)

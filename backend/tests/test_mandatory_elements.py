@@ -687,6 +687,34 @@ def test_material_safety_rejects_fixed_answer_text():
     assert not validation["valid"]
 
 
+def test_service_returns_candidate_after_two_attempts_even_when_answer_leaks(monkeypatch):
+    payload = _payload("M1", "conceptual_change")
+    answer_text = "テストの正答を教材へ含めてしまう検証用の文字列です。"
+    candidate = asyncio.run(MockAIBackend().generate_tutoring_turn(payload))
+    candidate["tutor_message"] += f"\n\n{answer_text}"
+    calls: list[dict] = []
+
+    async def fake_ai_call(db, purpose, request_payload):
+        calls.append(request_payload)
+        return candidate
+
+    monkeypatch.setattr(experiment_service, "_ai_call", fake_ai_call)
+    result, validation = asyncio.run(
+        experiment_service._generate_validated_tutoring_turn(
+            None, payload, forbidden_strings=[answer_text]
+        )
+    )
+
+    assert result["tutor_message"].endswith(answer_text)
+    assert validation["valid"] is False
+    assert validation["material_safety"]["valid"] is False
+    assert validation["attempts"] == validation["generation_calls"] == 2
+    assert validation["fallback_used"] is True
+    assert validation["fallback_reason"] == "validation_failed"
+    assert validation["returned_attempt"] == 1
+    assert len(calls) == 2
+
+
 def test_material_length_records_target_without_enforcing_a_range():
     assert MATERIAL_TARGET_CHARACTERS == 800
     assert tutoring_material_length_metrics({"tutor_message": "あ" * 100}) == {
