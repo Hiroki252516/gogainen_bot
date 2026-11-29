@@ -1,5 +1,13 @@
 # 受け入れ条件と検証記録
 
+## 2026-11-29 教材生成の2回検証と初回候補fallback（仕様版66・feature/issue-396）
+
+- 新規参加者を仕様版66 / `experiment-plan-2026-11-29-two-attempt-material-fallback-v1`へ固定した。教材候補の検証は初回生成と再生成の最大2回とし、両方が基準不合格なら最初の表示可能候補を不合格のまま返す。安全性検査不合格もfallback対象で、正答漏えいの可能性がある。表示可能候補がない場合は503とする。
+- 候補数、生成呼び出し数、fallback理由、返却候補を既存AI応答ログとTutorTurnのJSON監査記録に保存する。採点、教材prompt・Schema、回答保存形式は変更していない。仕様版65以下の記録は変更しない。
+- 関連Backendテストは隔離SQLiteで`155 passed`。Backend全テストは隔離SQLiteで`1773 passed`（既存DeprecationWarning 6件）。
+- Frontend `npm test`と`npm run build`（TypeScript検査を含む）が成功した。実AI・研究DB・稼働中のlocalhost:3000を使った生成・画面確認は未実施。
+- `git -c core.whitespace=cr-at-eol diff --check`が成功した。生成教材の意味的な正確性、正答漏えいリスクの許容性、研究上の妥当性・承認を確認したものではない。
+
 ## 2026-11-27 新規登録IDをシステム発行へ戻す（仕様版65・feature/issue-389）
 
 - 新規登録では確認用コードを形式検証後に破棄し、UUIDの参加者IDと生成`P###`表示コードを発行する。確認用コードをParticipant・冪等性応答・監査記録・ログ・CSV/XLSXへ保存しないことをBackendテストで確認した。
