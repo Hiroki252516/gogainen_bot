@@ -807,12 +807,16 @@ def create_participant(
     db: Session,
     assignment_code: str | None,
     consent_checked: bool,
-    research_code: str,
+    participant_code: str,
 ) -> Participant:
-    from app.services.identity_mapping import CONSENT_DOCUMENT_VERSION, validate_research_code
+    from app.services.identity_mapping import CONSENT_DOCUMENT_VERSION, validate_participant_code
     if not consent_checked:
         raise HTTPException(status_code=400, detail="同意書への同意が必要です。")
-    validate_research_code(research_code)
+    validate_participant_code(participant_code)
+    if db.query(Participant.id).filter(
+        (Participant.participant_code == participant_code) | (Participant.id == participant_code)
+    ).first():
+        raise HTTPException(status_code=409, detail="この参加者用コードでは登録できません。コードを確認してください。")
     normalized_code = (assignment_code or "").strip().upper()
     group_condition_by_code = {"A": "proposed", "B": "control"}
     group_condition = group_condition_by_code.get(normalized_code)
@@ -820,6 +824,7 @@ def create_participant(
         raise HTTPException(status_code=400, detail="管理者から伝えられた群割当用コード（AまたはB）が必要です。")
     participant = Participant(
         id=new_id(),
+        participant_code=participant_code,
         display_code=next_display_code(db),
         show_pretest_results=False,
         show_retest_results=False,
@@ -846,6 +851,11 @@ def create_participant(
         _commit(db)
     except IntegrityError as exc:
         db.rollback()
+        duplicate_code = db.query(Participant.id).filter(
+            (Participant.participant_code == participant_code) | (Participant.id == participant_code)
+        ).first()
+        if duplicate_code:
+            raise HTTPException(status_code=409, detail="この参加者用コードでは登録できません。コードを確認してください。") from exc
         raise HTTPException(status_code=409, detail="参加登録を確定できませんでした。もう一度お試しください。") from exc
     db.refresh(participant)
     return participant
@@ -4161,14 +4171,14 @@ def admin_summary(db: Session) -> dict[str, Any]:
 
 EXPORTS = {
     "participants": (Participant, ["id", "participant_code", "display_code", "group_condition", "assignment_method", "test_content_mode", "show_pretest_results", "show_retest_results", "show_question_reviews", "first_question_only", "learning_material_glossary_mode", "test_page_mode", "current_step", "started_at", "completed_at", "completion_reason"]),
-    "attempts": (Attempt, ["id", "participant_id", "term_id", "phase", "test_round", "question_id", "legacy_selected_option_id", "selected_option_ids", "legacy_reason_text", "legacy_free_text_answer", "response_time_sec", "test_page_timing_json", "question_shown_at", "answered_at", "question_body_snapshot", "option_order_snapshot", "question_review_acknowledged_at", "is_correct", "score", "diagnosed_status", "misconception_type", "recurrence_flag", "legacy_l0_success", "legacy_requires_manual_review", "created_at"]),
-    "learner_states": (LearnerState, ["participant_id", "term_id", "current_status", "primary_misconception", "legacy_scaffolding_level", "teaching_strategy", "stable_correct_count", "recurrence_count", "legacy_l0_success_count", "updated_at"]),
-    "tutor_sessions": (TutorSession, ["id", "participant_id", "term_id", "session_index", "group_condition", "started_at", "ended_at", "prefetch_state", "prefetch_source_session_id", "prefetch_requested_at", "prefetch_generating_at", "prefetch_ready_at", "prefetch_consumed_at", "prefetch_failed_at", "prefetch_discarded_at", "prefetch_error_code"]),
-    "tutor_turns": (TutorTurn, ["id", "tutor_session_id", "turn_index", "legacy_scaffolding_level", "teaching_strategy", "legacy_strategy_changed", "tutor_message", "diagnosis_json", "practice_question_json", "learner_response", "ai_feedback", "legacy_next_scaffolding_level", "legacy_forbidden_help_given", "question_shown_at", "answered_at", "response_time_sec", "created_at"]),
-    "recurrence_events": (RecurrenceEvent, ["id", "participant_id", "term_id", "previous_attempt_id", "current_attempt_id", "previous_misconception_type", "current_misconception_type", "is_same_type", "phase", "created_at"]),
-    "ai_call_logs": (AICallLog, ["id", "provider", "fallback_provider", "purpose", "request_payload", "response_payload", "status", "error_code", "error_message", "latency_ms", "created_at"]),
-    "evaluation_summary": (EvaluationSummary, ["participant_id", "group_condition", "pretest_score", "retest_score", "attainment_correct_rate", "same_misconception_recurrence_rate", "m1_recurrence_rate", "legacy_m2_recurrence_rate", "m3_recurrence_rate", "learning_target_count", "score_timeline_json", "misconception_timeline_json", "learning_burden_json", "condition_check_json", "completed", "created_at"]),
-    "participant_surveys": (ParticipantSurvey, ["id", "participant_id", "phase", "survey_version", "responses_json", "ai_experience_level", "programming_experience_level", "llm_usage_level", "self_rated_ai_knowledge", "term_confidences", "usability_rating", "helpfulness_rating", "perceived_hint_amount", "free_comment", "created_at"]),
+    "attempts": (Attempt, ["id", "participant_id", "participant_code", "term_id", "phase", "test_round", "question_id", "legacy_selected_option_id", "selected_option_ids", "legacy_reason_text", "legacy_free_text_answer", "response_time_sec", "test_page_timing_json", "question_shown_at", "answered_at", "question_body_snapshot", "option_order_snapshot", "question_review_acknowledged_at", "is_correct", "score", "diagnosed_status", "misconception_type", "recurrence_flag", "legacy_l0_success", "legacy_requires_manual_review", "created_at"]),
+    "learner_states": (LearnerState, ["participant_id", "participant_code", "term_id", "current_status", "primary_misconception", "legacy_scaffolding_level", "teaching_strategy", "stable_correct_count", "recurrence_count", "legacy_l0_success_count", "updated_at"]),
+    "tutor_sessions": (TutorSession, ["id", "participant_id", "participant_code", "term_id", "session_index", "group_condition", "started_at", "ended_at", "prefetch_state", "prefetch_source_session_id", "prefetch_requested_at", "prefetch_generating_at", "prefetch_ready_at", "prefetch_consumed_at", "prefetch_failed_at", "prefetch_discarded_at", "prefetch_error_code"]),
+    "tutor_turns": (TutorTurn, ["id", "tutor_session_id", "participant_id", "participant_code", "turn_index", "legacy_scaffolding_level", "teaching_strategy", "legacy_strategy_changed", "tutor_message", "diagnosis_json", "practice_question_json", "learner_response", "ai_feedback", "legacy_next_scaffolding_level", "legacy_forbidden_help_given", "question_shown_at", "answered_at", "response_time_sec", "created_at"]),
+    "recurrence_events": (RecurrenceEvent, ["id", "participant_id", "participant_code", "term_id", "previous_attempt_id", "current_attempt_id", "previous_misconception_type", "current_misconception_type", "is_same_type", "phase", "created_at"]),
+    "ai_call_logs": (AICallLog, ["id", "participant_id", "participant_code", "provider", "fallback_provider", "purpose", "request_payload", "response_payload", "status", "error_code", "error_message", "latency_ms", "created_at"]),
+    "evaluation_summary": (EvaluationSummary, ["participant_id", "participant_code", "group_condition", "pretest_score", "retest_score", "attainment_correct_rate", "same_misconception_recurrence_rate", "m1_recurrence_rate", "legacy_m2_recurrence_rate", "m3_recurrence_rate", "learning_target_count", "score_timeline_json", "misconception_timeline_json", "learning_burden_json", "condition_check_json", "completed", "created_at"]),
+    "participant_surveys": (ParticipantSurvey, ["id", "participant_id", "participant_code", "phase", "survey_version", "responses_json", "ai_experience_level", "programming_experience_level", "llm_usage_level", "self_rated_ai_knowledge", "term_confidences", "usability_rating", "helpfulness_rating", "perceived_hint_amount", "free_comment", "created_at"]),
 }
 
 
@@ -4869,13 +4879,32 @@ def export_csv(db: Session, name: str) -> Path:
     model, columns = EXPORTS[name]
     path = Path(get_settings().export_dir) / f"{name}.csv"
     rows = db.query(model).all()
+    participants = _participant_map(db)
+    tutor_session_participant_ids = {
+        session.id: session.participant_id for session in db.query(TutorSession).all()
+    } if model is TutorTurn else {}
     with path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=columns)
         writer.writeheader()
         for row in rows:
             values = {}
             for col in columns:
-                value = _stored_participant_code(row) if model is Participant and col == "participant_code" else getattr(row, col)
+                if col == "participant_code":
+                    if model is Participant:
+                        participant_id = row.id
+                    elif model is TutorTurn:
+                        participant_id = tutor_session_participant_ids.get(row.tutor_session_id)
+                    elif model is AICallLog:
+                        participant_id = (row.request_payload or {}).get("participant_id")
+                    else:
+                        participant_id = getattr(row, "participant_id", None)
+                    value = _stored_participant_code(participants.get(participant_id))
+                elif col == "participant_id" and model is TutorTurn:
+                    value = tutor_session_participant_ids.get(row.tutor_session_id)
+                elif col == "participant_id" and model is AICallLog:
+                    value = (row.request_payload or {}).get("participant_id")
+                else:
+                    value = getattr(row, col)
                 values[col] = _csv_value(value) if isinstance(value, (dict, list)) else value
             writer.writerow(values)
     db.add(ExportJob(export_name=name, file_path=str(path), status="success", row_count=len(rows)))

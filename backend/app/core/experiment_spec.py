@@ -7,13 +7,20 @@ from fastapi import HTTPException
 from app.core.question_sets import LEARNING_CONTENT_VERSION
 
 
-CURRENT_EXPERIMENT_SPEC_VERSION = 66
-CURRENT_PROTOCOL_ID = "experiment-plan-2026-11-29-two-attempt-material-fallback-v1"
+CURRENT_EXPERIMENT_SPEC_VERSION = 67
+CURRENT_PROTOCOL_ID = "experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1"
 PREVIOUSLY_ACTIVE_EXPERIMENT_PROTOCOLS = frozenset({
     (
         64,
         "experiment-plan-2026-11-23-participant-code-primary-identifier-presurvey-weekly-frequency-understanding-anchor-v1",
     ),
+})
+PARTICIPANT_CODE_COLUMN_PROTOCOLS = frozenset({
+    (
+        66,
+        "experiment-plan-2026-11-29-participant-code-research-data-v1",
+    ),
+    (CURRENT_EXPERIMENT_SPEC_VERSION, CURRENT_PROTOCOL_ID),
 })
 ACTIVE_EXPERIMENT_PROTOCOLS = frozenset({
     (CURRENT_EXPERIMENT_SPEC_VERSION, CURRENT_PROTOCOL_ID),
@@ -38,8 +45,16 @@ def uses_participant_code_identifier(participant: Any) -> bool:
 
 
 def participant_code_for_record(participant: Any) -> str | None:
-    """Expose the stored code only for records created under the code-ID protocol."""
-    return participant.id if uses_participant_code_identifier(participant) else None
+    """Return a stored participant code without changing historical records."""
+    if uses_participant_code_identifier(participant):
+        return participant.id
+    protocol = (
+        participant.experiment_spec_version,
+        getattr(participant, "protocol_id", None),
+    )
+    if protocol in PARTICIPANT_CODE_COLUMN_PROTOCOLS:
+        return getattr(participant, "participant_code", None)
+    return None
 
 
 def can_resume(participant: Any) -> bool:

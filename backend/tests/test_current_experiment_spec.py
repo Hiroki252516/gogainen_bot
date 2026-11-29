@@ -33,14 +33,16 @@ client = TestClient(app)
 def test_current_protocol_id_fits_participant_schema():
     protocol_column = Participant.__table__.c.protocol_id
 
-    assert CURRENT_EXPERIMENT_SPEC_VERSION == 66
-    assert CURRENT_PROTOCOL_ID == "experiment-plan-2026-11-29-two-attempt-material-fallback-v1"
+    assert CURRENT_EXPERIMENT_SPEC_VERSION == 67
+    assert CURRENT_PROTOCOL_ID == "experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1"
     assert protocol_column.type.length >= len(CURRENT_PROTOCOL_ID)
 
 
 @pytest.mark.parametrize(
     ("version", "protocol_id"),
     [
+        (66, "experiment-plan-2026-11-29-participant-code-research-data-v1"),
+        (66, "experiment-plan-2026-11-29-two-attempt-material-fallback-v1"),
         (65, "experiment-plan-2026-11-27-generated-participant-id-v1"),
         (64, "experiment-plan-2026-11-23-participant-code-primary-identifier-presurvey-weekly-frequency-understanding-anchor-v1"),
         (63, "experiment-plan-2026-11-23-participant-code-primary-identifier-v1"),

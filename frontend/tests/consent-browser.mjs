@@ -24,7 +24,7 @@ try {
   assert.equal(await page.getByText("未確定項目を含む動作確認用です。", { exact: false }).count(), 0);
   assert.equal(await page.getByText("4つの専門用語", { exact: false }).count(), 1);
   assert.equal(await page.getByText("Codex app-server", { exact: false }).count(), 1);
-  const researchCodeInput = page.getByRole("textbox", { name: "登録確認用コードを入力してください（必須）" });
+  const researchCodeInput = page.getByRole("textbox", { name: "参加者用コードを入力してください（必須）" });
   await researchCodeInput.waitFor();
   assert.equal(await page.getByRole("textbox", { name: /学籍番号/ }).count(), 0);
 
@@ -52,7 +52,7 @@ try {
     const presurvey = await context.request.get(new URL(`/api/participants/${participant.participant_id}/presurvey`, base).href);
     assert.equal(presurvey.status(), 200);
     const contextData = await presurvey.json();
-    assert.equal(contextData.survey_version, "presurvey-four-topic-baseline-v4");
+    assert.equal(contextData.survey_version, "presurvey-four-topic-baseline-v12");
     assert.deepEqual(contextData.term_items.map(({ key }) => key), [
       "transformer", "pretraining", "instruction_tuning", "human_feedback_post_training", "multi_agent", "memory_process",
     ]);
@@ -62,7 +62,7 @@ try {
     const login = await context.request.post(new URL("/api/admin/auth/login", base).href, { data: { password: "abc" } });
     assert(login.ok());
     const logs = await context.request.get(new URL(`/api/admin/participants/${participant.participant_id}/logs`, base).href);
-    assert(!(await logs.text()).includes(synthetic));
+    assert((await logs.text()).includes(synthetic));
     for (const path of [
       "/api/admin/identity-mappings", "/api/admin/identity-mappings.csv",
       "/api/admin/research-code-mappings", "/api/admin/research-code-mappings.csv",
@@ -76,7 +76,7 @@ try {
     const deleted = await context.request.delete(new URL(`/api/admin/participants/${participant.participant_id}`, base).href);
     assert.equal(deleted.status(), 200, await deleted.text());
     if (process.env.CONSENT_SCREENSHOT) await page.screenshot({ path: process.env.CONSENT_SCREENSHOT, fullPage: true });
-    console.log("consent browser checks passed: transient registration code, generated participant ID, display code, fixed mode");
+    console.log("consent browser checks passed: stored participant code, generated participant ID, display code, fixed mode");
   }
 } finally {
   await browser.close();

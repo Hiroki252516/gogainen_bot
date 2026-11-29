@@ -1,12 +1,12 @@
 # 実験フロー
 
-## 仕様版66の現行フロー（2026-11-29）
+## 仕様版67の現行フロー（2026-11-29）
 
-新規参加者は仕様版66 / `experiment-plan-2026-11-29-two-attempt-material-fallback-v1`を使い、`four_topic_fundamentals`に固定する。確認用コード（半角数字1〜64桁）は登録時に形式検証後破棄し、Participant.idは生成UUID、display_codeは生成`P###`とする。参加者APIは24時間有効な署名付きHttpOnly Cookieを要求する。仕様版64の既存参加者はコードID・DB記録・既存Cookieを維持し、該当する有効ブラウザーセッションから再開できる。仕様版65以下は仕様版64の有効Cookie再開を除いて読み取り専用。問題バンクは`split-actions-four-topic-v4`、事前アンケートは`presurvey-four-topic-baseline-v12`、事後アンケートは`posttest-5point-v5`。事前では週あたりAI利用日数を0〜7の整数で保存し、理解度の回答目安に1・2・4・5を示す。必要な全設問が採点済みで全問正解した事前・再テスト1/2後は、結果表示snapshotに従って確認後または直接事後アンケートへ進み、学習・後続テストを省略する。未達時は従来経路を維持し、内部`final_test`は履歴復元用に残す。教材生成検証は最大2候補で、2候補とも不合格なら最初の表示可能候補を返す。安全性不合格も例外にせず、正答漏えいの可能性を監査記録と教材確認で扱う。候補がない場合のみ503とする。仮説集計は仕様版・protocol別に行い、現行評価`four-hypotheses-v1`のH1〜H4でv64/v66を混合しない。仕様版52の対応2 protocolに限り評価サマリーを追加できる。[生成フォールバック](66_two_attempt_material_fallback.md)、[API](08_backend_api_spec.md)、[データモデル](07_data_model.md)、[セキュリティ](15_security_privacy.md)、[事前アンケート](49_presurvey_baseline.md)、[4用語版](51_four_topic_foundation_mode.md)、[評価指標](12_evaluation_metrics.md)。
+新規参加者は仕様版67 / `experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1`を使い、`four_topic_fundamentals`に固定する。参加者用コード（半角数字1〜64桁）は検証後、Participant.idとは別の一意な`Participant.participant_code`に保存する。参加者APIは24時間有効な署名付きHttpOnly Cookieを要求する。仕様版64の既存参加者はコードID・DB記録・既存Cookieを維持し、有効ブラウザーセッションから再開できる。仕様版65以下と仕様版66の別protocolは読み取り専用。問題バンクは`split-actions-four-topic-v4`、事前アンケートは`presurvey-four-topic-baseline-v12`、事後アンケートは`posttest-5point-v5`。事前では週あたりAI利用日数を0〜7の整数で保存し、理解度の回答目安に1・2・4・5を示す。必要な全設問が採点済みで全問正解した事前・再テスト1/2後は、結果表示snapshotに従って確認後または直接事後アンケートへ進み、学習・後続テストを省略する。未達時は従来経路を維持し、内部`final_test`は履歴復元用に残す。教材生成検証は最大2候補で、2候補とも不合格なら最初の表示可能候補を返す。安全性不合格も例外にせず、正答漏えいの可能性を監査記録と教材確認で扱う。候補がない場合のみ503とする。仮説集計は仕様版・protocol別に行い、現行評価`four-hypotheses-v1`のH1〜H4で旧仕様版を混合しない。仕様版52の対応2 protocolに限り評価サマリーを追加できる。[統合仕様版67](67_participant_code_and_material_fallback.md)、[参加者コードの仕様版66](66_participant_code_research_data.md)、[fallbackの仕様版66](66_two_attempt_material_fallback.md)、[API](08_backend_api_spec.md)、[データモデル](07_data_model.md)、[セキュリティ](15_security_privacy.md)、[事前アンケート](49_presurvey_baseline.md)、[4用語版](51_four_topic_foundation_mode.md)、[評価指標](12_evaluation_metrics.md)。
 
 ## 仕様版65の履歴フロー（2026-11-27）
 
-仕様版65 / `experiment-plan-2026-11-27-generated-participant-id-v1`では、登録コードを検証後に破棄し、Participant.idをUUID、display_codeを`P###`とした。仕様版66ではこの登録方式を維持したまま、教材生成検証の上限と失敗時の返却方針を更新した。仕様版65の既存記録は新規仕様へ移行せず読み取り専用で保持する。
+仕様版65 / `experiment-plan-2026-11-27-generated-participant-id-v1`では、登録コードを検証後に破棄し、Participant.idをUUID、display_codeを`P###`とした。仕様版66には、コードを研究データへ保存するprotocolと教材生成fallbackを更新するprotocolの2つが存在した。仕様版67で両条件を統合し、仕様版65・66の既存記録は当時のprotocolのまま読み取り専用で保持する。
 
 ## 仕様版63の履歴フロー（2026-11-23）
 
