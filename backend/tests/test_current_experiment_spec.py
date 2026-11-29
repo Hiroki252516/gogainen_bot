@@ -33,8 +33,8 @@ client = TestClient(app)
 def test_current_protocol_id_fits_participant_schema():
     protocol_column = Participant.__table__.c.protocol_id
 
-    assert CURRENT_EXPERIMENT_SPEC_VERSION == 65
-    assert CURRENT_PROTOCOL_ID == "experiment-plan-2026-11-27-generated-participant-id-v1"
+    assert CURRENT_EXPERIMENT_SPEC_VERSION == 66
+    assert CURRENT_PROTOCOL_ID == "experiment-plan-2026-11-29-participant-code-research-data-v1"
     assert protocol_column.type.length >= len(CURRENT_PROTOCOL_ID)
 
 
