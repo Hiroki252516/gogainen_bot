@@ -7,24 +7,24 @@ from fastapi import HTTPException
 from app.core.question_sets import LEARNING_CONTENT_VERSION
 
 
-CURRENT_EXPERIMENT_SPEC_VERSION = 66
-CURRENT_PROTOCOL_ID = "experiment-plan-2026-11-29-participant-code-research-data-v1"
-RESUMABLE_HISTORICAL_EXPERIMENT_PROTOCOLS = frozenset({
+CURRENT_EXPERIMENT_SPEC_VERSION = 67
+CURRENT_PROTOCOL_ID = "experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1"
+PREVIOUSLY_ACTIVE_EXPERIMENT_PROTOCOLS = frozenset({
     (
         64,
         "experiment-plan-2026-11-23-participant-code-primary-identifier-presurvey-weekly-frequency-understanding-anchor-v1",
     ),
-    (65, "experiment-plan-2026-11-27-generated-participant-id-v1"),
 })
-PARTICIPANT_CODE_IDENTIFIER_PROTOCOLS = frozenset({
+PARTICIPANT_CODE_COLUMN_PROTOCOLS = frozenset({
     (
-        64,
-        "experiment-plan-2026-11-23-participant-code-primary-identifier-presurvey-weekly-frequency-understanding-anchor-v1",
+        66,
+        "experiment-plan-2026-11-29-participant-code-research-data-v1",
     ),
+    (CURRENT_EXPERIMENT_SPEC_VERSION, CURRENT_PROTOCOL_ID),
 })
 ACTIVE_EXPERIMENT_PROTOCOLS = frozenset({
     (CURRENT_EXPERIMENT_SPEC_VERSION, CURRENT_PROTOCOL_ID),
-    *RESUMABLE_HISTORICAL_EXPERIMENT_PROTOCOLS,
+    *PREVIOUSLY_ACTIVE_EXPERIMENT_PROTOCOLS,
 })
 MAX_POST_PRETEST_TESTS = 2
 MAX_LEARNING_CONFIRMATION_ATTEMPTS = 1
@@ -41,14 +41,18 @@ def uses_participant_code_identifier(participant: Any) -> bool:
     return (
         participant.experiment_spec_version,
         getattr(participant, "protocol_id", None),
-    ) in PARTICIPANT_CODE_IDENTIFIER_PROTOCOLS
+    ) in PREVIOUSLY_ACTIVE_EXPERIMENT_PROTOCOLS
 
 
 def participant_code_for_record(participant: Any) -> str | None:
-    """Return the code for protocols that store it, without changing historical rows."""
+    """Return a stored participant code without changing historical records."""
     if uses_participant_code_identifier(participant):
         return participant.id
-    if is_current_registration(participant):
+    protocol = (
+        participant.experiment_spec_version,
+        getattr(participant, "protocol_id", None),
+    )
+    if protocol in PARTICIPANT_CODE_COLUMN_PROTOCOLS:
         return getattr(participant, "participant_code", None)
     return None
 

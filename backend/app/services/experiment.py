@@ -173,8 +173,8 @@ LEARNING_ALLOWED_STEPS = {"learning_targets"}
 RETEST_NOT_AVAILABLE_DETAIL = "この参加者は再テスト対象ではありません。"
 LEARNING_NOT_AVAILABLE_DETAIL = "この参加者は学習セッション対象ではありません。"
 EXPERIMENT_FINISHED_DETAIL = "この実験は終了しています。"
-# Material contract validation includes the initial generation plus up to two retries.
-MANDATORY_ELEMENT_MAX_ATTEMPTS = 3
+# Material contract validation allows at most two total generation attempts.
+MANDATORY_ELEMENT_MAX_ATTEMPTS = 2
 PREFETCH_STATES = {"pending", "generating", "ready", "consumed", "failed", "discarded"}
 PREFETCH_WAITING_STATES = {"pending", "generating", "ready"}
 
@@ -366,8 +366,29 @@ async def _generate_validated_tutoring_turn(
     retry_limit = MANDATORY_ELEMENT_MAX_ATTEMPTS
     request_payload = {**payload, "generation_attempt": 1}
     validation: dict[str, Any] = {}
+    first_displayable: tuple[dict[str, Any], dict[str, Any], int] | None = None
     for attempt in range(1, retry_limit + 1):
-        result = await _ai_call(db, "generate_tutoring_turn", request_payload)
+        try:
+            result = await _ai_call(db, "generate_tutoring_turn", request_payload)
+        except Exception:
+            if attempt > 1 and first_displayable is not None:
+                candidate, candidate_validation, candidate_attempt = first_displayable
+                fallback_validation = {
+                    **candidate_validation,
+                    "valid": False,
+                    "attempts": attempt - 1,
+                    "generation_calls": attempt,
+                    "fallback_used": True,
+                    "fallback_reason": "retry_generation_failed",
+                    "returned_attempt": candidate_attempt,
+                }
+                _attach_generation_validation(
+                    db,
+                    {**payload, "generation_attempt": candidate_attempt},
+                    fallback_validation,
+                )
+                return candidate, fallback_validation
+            raise
         mandatory = validate_mandatory_elements(result, expected_type, term_label)
         contract = validate_teaching_contract(result, expected_type, payload, term_label)
         safety = validate_tutoring_material_safety(result, forbidden_strings)
@@ -393,11 +414,33 @@ async def _generate_validated_tutoring_turn(
         }
         _attach_generation_validation(db, request_payload, validation)
         if validation["valid"]:
-            return result, {**validation, "attempts": attempt}
+            return result, {**validation, "attempts": attempt, "generation_calls": attempt}
+        material = result.get("tutor_message")
+        if first_displayable is None and isinstance(material, str) and material.strip():
+            # Keep the backend-selected strategy authoritative on fallback.
+            fallback_result = {**result, "teaching_strategy": selected_strategy}
+            first_displayable = (fallback_result, validation, attempt)
         if attempt < retry_limit:
             request_payload = {**payload, "generation_attempt": attempt + 1}
             if retry_missing:
                 request_payload["mandatory_element_retry"] = {"attempt": attempt + 1, "missing": retry_missing}
+    if first_displayable is not None:
+        candidate, candidate_validation, candidate_attempt = first_displayable
+        fallback_validation = {
+            **candidate_validation,
+            "valid": False,
+            "attempts": retry_limit,
+            "generation_calls": retry_limit,
+            "fallback_used": True,
+            "fallback_reason": "validation_failed",
+            "returned_attempt": candidate_attempt,
+        }
+        _attach_generation_validation(
+            db,
+            {**payload, "generation_attempt": candidate_attempt},
+            fallback_validation,
+        )
+        return candidate, fallback_validation
     raise HTTPException(status_code=503, detail={
         "error_code": "teaching_contract_invalid",
         "message": "教材の生成契約を満たす教材を生成できませんでした。",
@@ -2578,7 +2621,9 @@ def _tutor_turn_from_generation(
         "teaching_contract_validation": mandatory_validation.get("teaching_contract"),
         "material_length_metrics": mandatory_validation.get("material_length_metrics"),
         "material_structure_validation": mandatory_validation.get("material_structure"),
+        "generation_validation": mandatory_validation,
         "generation_attempts": mandatory_validation.get("attempts"),
+        "generation_calls": mandatory_validation.get("generation_calls"),
         "tutoring_output_metrics": result.get("output_metrics") or _tutoring_output_metrics(
             result,
         ),
