@@ -17,3 +17,6 @@ backend/app.db
 frontend/node_modules/
 frontend/.next/
 frontend/out/
+data-analysys/csv-data
+
+
