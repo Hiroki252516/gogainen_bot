@@ -1,0 +1,146 @@
+import csv
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from analyze_study import (
+    MATERIAL_ITEMS,
+    TERM_SLUGS,
+    ParticipantData,
+    Attempt,
+    run_analysis,
+    participant_metrics,
+    summarize_group,
+)
+
+
+def add_round(participant, round_name, correct_count, misconception_types=None):
+    misconception_types = misconception_types or {}
+    for index, slug in enumerate(TERM_SLUGS):
+        participant.attempts[round_name][slug] = Attempt(
+            attempt_id=f"{participant.participant_code}-{round_name}-{slug}",
+            is_correct=index < correct_count,
+            misconception_type=misconception_types.get(slug),
+            fingerprint=f"{round_name}-{slug}",
+        )
+
+
+def participant(code="P001", group="proposed"):
+    return ParticipantData(
+        internal_key=f"internal-{code}",
+        participant_code=code,
+        group_condition=group,
+        test_content_mode="four_topic_fundamentals",
+        experiment_spec_version="67",
+        protocol_id="protocol-test",
+    )
+
+
+class AnalyzeStudyTests(unittest.TestCase):
+    def test_adjacent_gains_and_same_type_reselection(self):
+        subject = participant()
+        add_round(subject, "pretest", 2, {TERM_SLUGS[0]: "M1", TERM_SLUGS[1]: "M3"})
+        add_round(subject, "retest_1", 3, {TERM_SLUGS[0]: "M1", TERM_SLUGS[1]: "M1"})
+        add_round(subject, "retest_2", 4)
+
+        row = participant_metrics(subject)
+        self.assertEqual(row["h1_pretest_to_retest_1_gain_pp"], 25.0)
+        self.assertEqual(row["h1_retest_1_to_retest_2_gain_pp"], 25.0)
+        self.assertEqual(row["h2_pretest_to_retest_1_same_count"], 1)
+        self.assertEqual(row["h2_pretest_to_retest_1_error_count"], 2)
+        self.assertEqual(row["h2_pretest_to_retest_1_rate"], 0.5)
+
+    def test_pretest_perfect_is_excluded_from_learning_hypotheses(self):
+        subject = participant()
+        add_round(subject, "pretest", 4)
+        row = participant_metrics(subject)
+        self.assertTrue(row["pretest_perfect"])
+        self.assertEqual(row["h1_pretest_to_retest_1_status"], "pretest_perfect_excluded")
+        self.assertEqual(row["h2_pretest_to_retest_1_status"], "pretest_perfect_excluded")
+        self.assertEqual(row["h3_status"], "pretest_perfect_excluded")
+
+    def test_uncompleted_retests_count_as_not_reached_for_h3(self):
+        subject = participant()
+        add_round(subject, "pretest", 3)
+        row = participant_metrics(subject)
+        self.assertEqual(row["h3_status"], "eligible_not_reached")
+        self.assertFalse(row["h3_retest_mastery_reached"])
+
+    def test_h4_separates_numeric_not_evaluable_missing_and_not_viewed(self):
+        viewer = participant("P001")
+        viewer.viewed_material = True
+        viewer.surveys.append(("2026-11-29", 1, {
+            "survey_version": "posttest-5point-v5",
+            "responses": {"material_ratings": {
+                "clarity": 4,
+                "readability": "not_applicable",
+                "japanese_clarity": None,
+            }},
+        }))
+        not_viewer = participant("P002", "control")
+        viewer_without_survey = participant("P003", "control")
+        viewer_without_survey.viewed_material = True
+
+        rows = {row["item_key"]: row for row in summarize_group([viewer, not_viewer, viewer_without_survey]) if row["hypothesis"] == "H4"}
+        self.assertEqual(rows["clarity"]["observed_count"], 1)
+        self.assertEqual(rows["clarity"]["not_viewed_count"], 1)
+        self.assertEqual(rows["clarity"]["missing_survey_count"], 1)
+        self.assertEqual(rows["readability"]["not_evaluable_count"], 1)
+        self.assertEqual(rows["japanese_clarity"]["missing_count"], 2)
+        self.assertEqual(len(rows), len(MATERIAL_ITEMS))
+
+    def test_csv_pipeline_writes_outputs_without_internal_uuid(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "overview.csv"
+            columns = [
+                "record_type", "source_type", "participant_id", "participant_code",
+                "display_code", "test_content_mode", "phase", "test_round",
+                "term_slug", "event_time", "value_json",
+            ]
+            rows = [{
+                "record_type": "participant",
+                "participant_id": "internal-secret-uuid",
+                "participant_code": "P-001",
+                "value_json": json.dumps({
+                    "participant_id": "internal-secret-uuid",
+                    "participant_code": "P-001",
+                    "group_condition": "proposed",
+                    "test_content_mode": "four_topic_fundamentals",
+                    "experiment_spec_version": 67,
+                    "protocol_id": "protocol-test",
+                }),
+            }]
+            for index, slug in enumerate(TERM_SLUGS):
+                rows.append({
+                    "record_type": "answer",
+                    "source_type": "test_attempt",
+                    "participant_id": "internal-secret-uuid",
+                    "participant_code": "P-001",
+                    "phase": "pretest",
+                    "test_round": "test",
+                    "term_slug": slug,
+                    "value_json": json.dumps({
+                        "attempt_id": f"attempt-{index}",
+                        "source_type": "test_attempt",
+                        "is_correct": index < 2,
+                    }),
+                })
+            with source.open("w", newline="", encoding="utf-8") as output:
+                writer = csv.DictWriter(output, fieldnames=columns)
+                writer.writeheader()
+                writer.writerows(rows)
+
+            output_dir = root / "results"
+            total, selected = run_analysis([source], output_dir)
+            self.assertEqual((total, selected), (1, 1))
+            metrics = (output_dir / "participant_metrics.csv").read_text(encoding="utf-8-sig")
+            summary = (output_dir / "group_summaries.csv").read_text(encoding="utf-8-sig")
+            report = (output_dir / "analysis_report.md").read_text(encoding="utf-8")
+            self.assertIn("P-001", metrics)
+            self.assertNotIn("internal-secret-uuid", metrics + summary + report)
+
+
+if __name__ == "__main__":
+    unittest.main()
