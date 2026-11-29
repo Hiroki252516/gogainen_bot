@@ -10,7 +10,11 @@ from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
 
 from admin_client import AuthenticatedTestClient
-from app.core.experiment_spec import CURRENT_EXPERIMENT_SPEC_VERSION, CURRENT_PROTOCOL_ID
+from app.core.experiment_spec import (
+    CURRENT_EXPERIMENT_SPEC_VERSION,
+    CURRENT_PROTOCOL_ID,
+    SPEC67_FOUR_TOPIC_V4_PROTOCOL,
+)
 from app.core.question_sets import (
     ASSESSMENT_BANK_VERSIONS,
     ASSESSMENT_MODE_BANK_VERSIONS,
@@ -57,7 +61,7 @@ def test_mode_banks_are_separate_and_have_expected_question_roles(isolated):
     assert ASSESSMENT_MODE_BANK_VERSIONS == {
         "application": "split-actions-v5",
         "basic_understanding": "split-actions-basic-v1",
-        "four_topic_fundamentals": "split-actions-four-topic-v4",
+        "four_topic_fundamentals": "split-actions-four-topic-v5",
     }
     assert LEARNING_CONTENT_VERSIONS == {STANDARD: 15}
     assert all(set(banks) == {STANDARD} for banks in HISTORICAL_ASSESSMENT_BANK_VERSIONS.values())
@@ -95,12 +99,14 @@ def test_mode_banks_are_separate_and_have_expected_question_roles(isolated):
                 assert len({choice["body"] for choice in question["choices"]}) == 6
 
     with factory() as db:
-        assert db.query(Question).count() == 75
-        assert db.query(QuestionOption).count() == 642
+        seed_database(db)
+        assert db.query(Question).count() == 87
+        assert db.query(Question).filter_by(is_active=True).count() == 51
+        assert db.query(QuestionOption).count() == 762
         historical_questions = db.query(Question).filter(
             Question.construct_key.endswith("split-actions-four-topic-v1")
         ).all()
-        current_four_topic_questions = db.query(Question).filter(
+        resumable_four_topic_questions = db.query(Question).filter(
             Question.construct_key.endswith("split-actions-four-topic-v4")
         ).all()
         previous_four_topic_questions = db.query(Question).filter(
@@ -110,8 +116,8 @@ def test_mode_banks_are_separate_and_have_expected_question_roles(isolated):
         assert all(not question.is_active for question in historical_questions)
         assert len(previous_four_topic_questions) == 12
         assert all(not question.is_active for question in previous_four_topic_questions)
-        assert len(current_four_topic_questions) == 12
-        assert all(question.is_active for question in current_four_topic_questions)
+        assert len(resumable_four_topic_questions) == 12
+        assert all(question.is_active for question in resumable_four_topic_questions)
         for mode, bank in ASSESSMENT_MODE_BANK_VERSIONS.items():
             questions = db.query(Question).filter(Question.construct_key.contains(bank)).all()
             expected_questions = {
@@ -129,6 +135,102 @@ def test_mode_banks_are_separate_and_have_expected_question_roles(isolated):
                 ) == expected_roles
     assert "test_content_mode" in {column["name"] for column in inspect(engine).get_columns("participants")}
     assert "test_content_mode" in {column["name"] for column in inspect(engine).get_columns("runtime_settings")}
+
+
+def test_four_topic_v4_training_question_uses_updated_post_training_wording(isolated):
+    _client, factory, _engine = isolated
+    bank_version = "split-actions-four-topic-v4"
+
+    term = next(
+        item for item in four_topic_terms(bank_version)
+        if item["slug"] == "llm_training_stages"
+    )
+    expected_question = "LLMの事前学習、インストラクションチューニング、事後学習について、適切な説明を3つ選びなさい。"
+    expected_options = {
+        option["label"]: option["body"] for option in term["options"]
+    }
+    assert term["question"] == expected_question
+    assert expected_options["F"] == (
+        "事後学習では、回答に点数を付けるだけで"
+        "その点数が自動的にモデルの重みに反映され、回答の傾向が変わる。"
+    )
+    assert expected_options["I"] == (
+        "事後学習は、完成したモデルの性能を測って点数を記録する"
+        "評価テストと同じ工程である。"
+    )
+
+    spec = split_specs("llm_training_stages", "pretest_v1", bank_version)[0]
+    assert spec["body"] == expected_question
+    assert {label: body for label, body, *_ in spec["options"]} == expected_options
+
+    with factory() as db:
+        question = db.query(Question).filter_by(
+            construct_key=f"llm_training_stages_{bank_version}",
+            phase="pretest",
+            variant_key="pretest_v1_q1",
+        ).one()
+        assert question.body == expected_question
+        stored_options = db.query(QuestionOption).filter_by(question_id=question.id).all()
+        assert {option.option_label: option.body for option in stored_options} == expected_options
+
+
+@pytest.mark.parametrize("old_registration", [False, True])
+def test_four_topic_post_training_content_follows_registration_bank(isolated, old_registration):
+    from app.services.experiment import _pretest_teaching_targets
+    from app.services.split_assessment import generation_scope
+
+    client, factory, _engine = isolated
+    registered = client.post(
+        "/api/participants",
+        json={"assignment_code": "A", "consent_checked": True, "participant_code": new_research_code()},
+    )
+    assert registered.status_code == 200
+    participant_id = registered.json()["participant_id"]
+    if old_registration:
+        with factory.begin() as db:
+            participant = db.get(Participant, participant_id)
+            participant.experiment_spec_version, participant.protocol_id = SPEC67_FOUR_TOPIC_V4_PROTOCOL
+
+    complete_presurvey(client, participant_id)
+    response = client.get(f"/api/experiment/{participant_id}/pretest")
+    assert response.status_code == 200
+    public_question = next(q for q in response.json()["questions"] if q["term_slug"] == "llm_training_stages")
+    expected_bank = "split-actions-four-topic-v4" if old_registration else "split-actions-four-topic-v5"
+    with factory.begin() as db:
+        participant = db.get(Participant, participant_id)
+        question = db.get(Question, public_question["question_id"])
+        assert assessment_bank_for_participant(participant) == expected_bank
+        assert question.construct_key == f"llm_training_stages_{expected_bank}"
+        options = {
+            o.option_label: o for o in db.query(QuestionOption).filter_by(question_id=question.id).all()
+        }
+        assert options["C"].is_correct
+        assert options["F"].misconception_type == "M1"
+        assert options["I"].misconception_type == "M3"
+        if not old_registration:
+            assert options["C"].body == "事後学習では、事前学習済みのモデルを追加で訓練し、目的に合った応答を出しやすくする。"
+            assert options["F"].body == "事後学習では、事前学習で得たモデルの重みを初期化してから、目的に合った応答を学ばせる。"
+            assert options["I"].body == "事後学習とは、学習済みのモデルにテスト問題を解かせて、その性能を測る工程のことである。"
+        term = db.get(Term, question.term_id)
+        db.add(Attempt(
+            participant_id=participant_id,
+            term_id=term.id,
+            question_id=question.id,
+            phase="pretest",
+            test_round="test",
+            is_correct=False,
+            misconception_type="M3",
+            selected_option_ids=[options[label].id for label in ("A", "F", "I")],
+        ))
+        db.flush()
+        _scope, _history, latest_targets = generation_scope(db, participant, term)
+        pretest_targets = _pretest_teaching_targets(term.slug, [options["F"], options["I"]], bank_version=expected_bank)
+        expected_f = "評価点" if old_registration else "重みを引き継いで"
+        expected_i = "評価信号" if old_registration else "追加で訓練"
+        for targets in (latest_targets, pretest_targets):
+            claims = {target["option_label"]: target["corrected_claim"] for target in targets}
+            assert expected_f in claims["F"]
+            assert expected_i in claims["I"]
 
 
 def test_old_participant_without_mode_keeps_application_bank():
@@ -301,9 +403,9 @@ def test_current_version_requires_saved_mode_and_is_not_in_historical_bank_map()
     assert participant["test_content_mode"] is None
 
     participant["test_content_mode"] = "four_topic_fundamentals"
-    assert assessment_bank_for_participant(participant) == "split-actions-four-topic-v4"
+    assert assessment_bank_for_participant(participant) == "split-actions-four-topic-v5"
     assert historical_assessment_bank_versions_for(participant) == {
-        STANDARD: "split-actions-four-topic-v4"
+        STANDARD: "split-actions-four-topic-v5"
     }
 
 
@@ -463,9 +565,9 @@ def test_new_participants_are_fixed_to_four_topic_and_old_mode_snapshots_remain(
         with factory() as db:
             default_participant = db.get(Participant, default_id)
             assert default_participant.test_content_mode == "four_topic_fundamentals"
-            assert default_participant.experiment_spec_version == CURRENT_EXPERIMENT_SPEC_VERSION == 67
+            assert default_participant.experiment_spec_version == CURRENT_EXPERIMENT_SPEC_VERSION == 68
             assert uses_split(default_participant)
-            assert default_participant.protocol_id == CURRENT_PROTOCOL_ID == "experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1"
+            assert default_participant.protocol_id == CURRENT_PROTOCOL_ID == "experiment-plan-2026-11-29-four-topic-post-training-wording-v1"
             default_survey = db.query(ParticipantSurvey).filter_by(
                 participant_id=default_id, phase="presurvey"
             ).one()

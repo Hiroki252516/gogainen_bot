@@ -14,7 +14,7 @@ from app.ai.codex_app_server_backend import CodexAppServerBackend
 from app.ai.mock_backend import MockAIBackend
 from app.ai.misconception_taxonomy import TAXONOMY_VERSION, taxonomy_for_prompt
 from app.ai.teaching_contract import PROMPT_CONTRACT_VERSION
-from app.core.experiment_spec import CURRENT_EXPERIMENT_SPEC_VERSION, CURRENT_PROTOCOL_ID, can_resume
+from app.core.experiment_spec import CURRENT_EXPERIMENT_SPEC_VERSION, CURRENT_PROTOCOL_ID, SPEC67_FOUR_TOPIC_V4_PROTOCOL, can_resume
 from app.db import session as database
 from app.db.session import SessionLocal, _ensure_protocol_id_capacity
 from app.main import app
@@ -33,14 +33,15 @@ client = TestClient(app)
 def test_current_protocol_id_fits_participant_schema():
     protocol_column = Participant.__table__.c.protocol_id
 
-    assert CURRENT_EXPERIMENT_SPEC_VERSION == 67
-    assert CURRENT_PROTOCOL_ID == "experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1"
+    assert CURRENT_EXPERIMENT_SPEC_VERSION == 68
+    assert CURRENT_PROTOCOL_ID == "experiment-plan-2026-11-29-four-topic-post-training-wording-v1"
     assert protocol_column.type.length >= len(CURRENT_PROTOCOL_ID)
 
 
 @pytest.mark.parametrize(
     ("version", "protocol_id"),
     [
+        SPEC67_FOUR_TOPIC_V4_PROTOCOL,
         (66, "experiment-plan-2026-11-29-participant-code-research-data-v1"),
         (66, "experiment-plan-2026-11-29-two-attempt-material-fallback-v1"),
         (65, "experiment-plan-2026-11-27-generated-participant-id-v1"),
@@ -59,7 +60,7 @@ def test_previous_current_spec_is_read_only_after_protocol_update(version, proto
         protocol_id=CURRENT_PROTOCOL_ID,
     )
 
-    assert can_resume(previous) is (version == 64)
+    assert can_resume(previous) is (version in {64, 67})
     assert can_resume(current) is True
 
 
@@ -307,8 +308,8 @@ def test_fresh_seed_and_old_database_migration_preserve_history(tmp_path, monkey
     Base.metadata.create_all(isolated)
     with Session(isolated) as db:
         seed_database(db)
-        assert db.query(Question).count() == 75
-        assert {phase: db.query(Question).filter_by(phase=phase).count() for phase in ("pretest", "retest", "final_test")} == {"pretest": 25, "retest": 50, "final_test": 0}
+        assert db.query(Question).count() == 87
+        assert {phase: db.query(Question).filter_by(phase=phase).count() for phase in ("pretest", "retest", "final_test")} == {"pretest": 29, "retest": 58, "final_test": 0}
         participant = Participant(display_code="OLD", group_condition="proposed", current_step="finish", completion_reason=None)
         db.add(participant)
         db.flush()
@@ -326,8 +327,8 @@ def test_fresh_seed_and_old_database_migration_preserve_history(tmp_path, monkey
         pid = participant.id
         seed_database(db)
         seed_database(db)
-        assert db.query(Question).count() == 78
-        assert db.query(Question).filter_by(is_active=True).count() == 39
+        assert db.query(Question).count() == 90
+        assert db.query(Question).filter_by(is_active=True).count() == 51
         assert not old_question.is_active and not transfer.is_active
         db.refresh(retired_variant)
         assert not retired_variant.is_active

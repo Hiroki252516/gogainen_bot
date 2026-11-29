@@ -2,7 +2,7 @@
 
 ## 仕様版67の現行条件
 
-新規Participantは仕様版67 / `experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1`を使う。登録時の半角数字1〜64桁の参加者用コードはUUIDのParticipant.idとは別の一意な`Participant.participant_code`へ保存し、研究ログ・CSV/XLSX・参加者別ファイル名へ出力する。AI入力・アプリログ・ブラウザー永続領域には保存せず、冪等性記録にはSHA-256 fingerprintだけを保存する。Participant.idにはUUID、display_codeにはシステム生成`P###`を保存する。仕様版64の既存Participant.id（入力コード）・display_code・関連記録は変更せず、有効な既存ブラウザーセッションに限り同じIDで再開できる。Participant.idと参照列は旧コードID互換のため最大64文字とし、PostgreSQL起動時は既存値を保ったまま対象列を拡張する。事前アンケートv12は週0〜7日の利用日数と5値の理解度を版付き`responses_json`へ保存する。仕様版65以下と仕様版66の旧protocolのID・回答・snapshotは変更しない。教材候補は最大2回検証し、両方不合格でも最初の表示可能候補へfallbackする。監査は既存のAIログ応答JSONとTutorTurn.diagnosis_jsonに保存し、専用DB列は追加しない。[統合仕様版67](67_participant_code_and_material_fallback.md)。
+新規Participantは仕様版68 / `experiment-plan-2026-11-29-four-topic-post-training-wording-v1`を使う。登録時の半角数字1〜64桁の参加者用コードはUUIDのParticipant.idとは別の一意な`Participant.participant_code`へ保存し、研究ログ・CSV/XLSX・参加者別ファイル名へ出力する。AI入力・アプリログ・ブラウザー永続領域には保存せず、冪等性記録にはSHA-256 fingerprintだけを保存する。Participant.idにはUUID、display_codeにはシステム生成`P###`を保存する。仕様版64の既存Participant.id（入力コード）・display_code・関連記録は変更せず、有効な既存ブラウザーセッションに限り同じIDで再開できる。Participant.idと参照列は旧コードID互換のため最大64文字とし、PostgreSQL起動時は既存値を保ったまま対象列を拡張する。事前アンケートv12は週0〜7日の利用日数と5値の理解度を版付き`responses_json`へ保存する。仕様版65以下と仕様版66の旧protocolのID・回答・snapshotは変更しない。教材候補は最大2回検証し、両方不合格でも最初の表示可能候補へfallbackする。監査は既存のAIログ応答JSONとTutorTurn.diagnosis_jsonに保存し、専用DB列は追加しない。[統合仕様版67](67_participant_code_and_material_fallback.md)。
 
 ## 仕様版66の履歴protocol
 
@@ -12,7 +12,7 @@
 
 `Participant.protocol_id`は160文字まで保存する。PostgreSQLで既存列が短い場合は起動時に160文字へ拡張し、既存のprotocol ID値は変更しない。
 
-仕様版61当時の新規Participantは、参加者用コードを形式検証後に破棄していた。仕様版64で参加者用コードを`Participant.id`と`display_code`へ保存する方式へ変更し、仕様版65で新規登録だけUUID/P###発行へ戻した。仕様版66には、参加者用コードを研究データへ保存するprotocolと教材生成fallbackのprotocolが別々に存在し、仕様版67で両条件を統合した。仕様版64記録はコードIDを含めそのまま保持し、有効な旧セッションから再開できる。仕様版65以下と仕様版66の記録は読み取り専用。学籍番号は取得せず、参加者用コードと氏名の対応表は研究者がアプリ外で管理する。仕様版61の回答・snapshot・同意版は履歴として保持し、変更しない。[現行仕様版67](00_project_summary.md)、[仕様版65](65_generated_participant_id.md)、[参加者コード履歴](66_participant_code_research_data.md)、[fallback履歴](66_two_attempt_material_fallback.md)、[統合仕様版67](67_participant_code_and_material_fallback.md)、[事前アンケート](49_presurvey_baseline.md)。
+仕様版61当時の新規Participantは、参加者用コードを形式検証後に破棄していた。仕様版64で参加者用コードを`Participant.id`と`display_code`へ保存する方式へ変更し、仕様版65で新規登録だけUUID/P###発行へ戻した。仕様版66には、参加者用コードを研究データへ保存するprotocolと教材生成fallbackのprotocolが別々に存在し、仕様版67で両条件を統合した。仕様版64記録はコードIDを含めそのまま保持し、有効な旧セッションから再開できる。仕様版65以下と仕様版66の記録は読み取り専用。学籍番号は取得せず、参加者用コードと氏名の対応表は研究者がアプリ外で管理する。仕様版61の回答・snapshot・同意版は履歴として保持し、変更しない。[現行仕様版68](00_project_summary.md)、[仕様版65](65_generated_participant_id.md)、[参加者コード履歴](66_participant_code_research_data.md)、[fallback履歴](66_two_attempt_material_fallback.md)、[統合仕様版67](67_participant_code_and_material_fallback.md)、[事前アンケート](49_presurvey_baseline.md)。
 
 ## 仕様版48の条件（履歴）
 
@@ -54,11 +54,11 @@ RuntimeSetting.show_question_reviewsとParticipant.show_question_reviewsはnulla
 
 計画書では参加者・群・用語・フェーズ/回次、問題と選択内容、全体正誤とunknown区分、誤答タイプ・再発、時刻/時間、段階・方略、完了/中断、AI実行状態、アンケートを収集する。正誤のboolとunknown分類は別の記録であり、保存型を文書だけで三値へ変更しない。
 
-仕様版48〜65の事前アンケートは保存時の版付きJSONを履歴として保持する。現行仕様版67ではpresurvey-four-topic-baseline-v12を使い、理解度5択の回答目安1/2/4/5と週0〜7日の整数ai_usage_days_per_weekを保存する。ParticipantSurvey.phase、survey_version、responses_jsonを再利用し、旧回答を変換しない。現行H4は事後phaseの教材評価を対象とし、事前回答は含めない。[12](12_evaluation_metrics.md)、[49](49_presurvey_baseline.md)、[52](52_posttest_five_point_evaluation.md)。
+仕様版48〜65の事前アンケートは保存時の版付きJSONを履歴として保持する。現行仕様版68ではpresurvey-four-topic-baseline-v12を使い、理解度5択の回答目安1/2/4/5と週0〜7日の整数ai_usage_days_per_weekを保存する。ParticipantSurvey.phase、survey_version、responses_jsonを再利用し、旧回答を変換しない。現行H4は事後phaseの教材評価を対象とし、事前回答は含めない。[12](12_evaluation_metrics.md)、[49](49_presurvey_baseline.md)、[52](52_posttest_five_point_evaluation.md)。
 
 ## 現行の保存契約
 
-モデルの正本はbackend/app/models/__init__.py。現行コードは仕様版67 / `experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1`を使う。新規Participant.idはUUID、participant_codeは研究ログ・CSV/XLSX・参加者別ファイル名に使い、display_codeは生成`P###`、test_content_modeはfour_topic_fundamentalsに固定する。参照列は旧64文字コードID互換のため64文字を保持し、PostgreSQL起動時に既存値を保ったまま拡張する。仕様版64の既存ID・回答は変更せず、既存の有効セッションで再開できる。問題バンクv4、事前アンケートv12、事後アンケートv5を保存版から復元する。仕様版65以下と仕様版66の旧protocolは仕様版64の有効Cookie再開を除いて参加者操作をread-onlyとし、問題・回答・snapshotを変更しない。仕様版52の対応protocolにはH1〜H4評価サマリーだけを追加する。
+モデルの正本はbackend/app/models/__init__.py。現行コードは仕様版68 / `experiment-plan-2026-11-29-four-topic-post-training-wording-v1`を使う。新規Participant.idはUUID、participant_codeは研究ログ・CSV/XLSX・参加者別ファイル名に使い、display_codeは生成`P###`、test_content_modeはfour_topic_fundamentalsに固定する。参照列は旧64文字コードID互換のため64文字を保持し、PostgreSQL起動時に既存値を保ったまま拡張する。仕様版64の既存ID・回答は変更せず、既存の有効セッションで再開できる。問題バンクv4、事前アンケートv12、事後アンケートv5を保存版から復元する。仕様版65以下と仕様版66の旧protocolは仕様版64の有効Cookie再開を除いて参加者操作をread-onlyとし、問題・回答・snapshotを変更しない。仕様版52の対応protocolにはH1〜H4評価サマリーだけを追加する。
 2026-10-21追加: participantsにnullableのconsent_document_version / consented_atを追加する。新規登録だけconsent-2026-10-21-draft-v1と同意時刻を保存し、既存行はNULLのままにする。実験仕様版・protocol_id・既存CSVヘッダは変更しない。
 
 2026-10-21時点の履歴: 学籍番号はSQLAlchemyの研究DBへ追加せず、IDENTITY_MAPPING_PATHが指す別SQLiteの`identity_mappings`へ保存した。当時は対応表APIも存在した。現在は管理画面/APIを廃止し、既存SQLiteファイルと行は登録・通常起動では参照・移行・変更・削除しない。明示的な参加者削除時に限り、既存ファイル内の対象participant_idの旧行をcleanupする。
@@ -105,4 +105,4 @@ interaction_historyは既存Attempt/TutorTurnの採点済みsnapshotから読み
 
 ## 問題版の保存
 
-仕様版61の新規登録・出題・採点・確認問題復元は`test_content_mode=four_topic_fundamentals`に固定し、問題バンク`split-actions-four-topic-v4`を使う。`application`（`split-actions-v5`）と`basic_understanding`（`split-actions-basic-v1`）の資産は既存Participantの履歴復元用に保持し、新規登録モードとしては選択しない。仕様版51〜54のprotocolに応じv2/v3など当時のバンクを復元し、仕様版50以下は対応protocolに保存された版を使う。過去の問題は版付きconstruct_keyと回答snapshotから復元し、別バンクへフォールバックしない。旧`question_set_mode`の整理は別の履歴変更であり、通常版の問題資産や`test_content_mode`を削除しない。
+仕様版61の新規登録・出題・採点・確認問題復元は`test_content_mode=four_topic_fundamentals`に固定し、問題バンク`split-actions-four-topic-v5`を使う。`application`（`split-actions-v5`）と`basic_understanding`（`split-actions-basic-v1`）の資産は既存Participantの履歴復元用に保持し、新規登録モードとしては選択しない。仕様版51〜54のprotocolに応じv2/v3など当時のバンクを復元し、仕様版50以下は対応protocolに保存された版を使う。過去の問題は版付きconstruct_keyと回答snapshotから復元し、別バンクへフォールバックしない。旧`question_set_mode`の整理は別の履歴変更であり、通常版の問題資産や`test_content_mode`を削除しない。

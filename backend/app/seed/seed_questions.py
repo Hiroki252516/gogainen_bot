@@ -4,7 +4,14 @@ from app.db.session import SessionLocal, init_db
 from app.models import Question, QuestionOption, Term
 from app.seed.data import SEED_TERMS
 from app.seed.content_loader import four_topic_terms
-from app.core.question_sets import ASSESSMENT_BANK_VERSIONS, ASSESSMENT_MODE_BANK_VERSIONS, STANDARD, assessment_construct_key
+from app.core.question_sets import (
+    ASSESSMENT_BANK_VERSIONS,
+    ASSESSMENT_MODE_BANK_VERSIONS,
+    FOUR_TOPIC_BANK_VERSION,
+    FOUR_TOPIC_V4_BANK_VERSION,
+    STANDARD,
+    assessment_construct_key,
+)
 
 
 def _sync_options(
@@ -45,6 +52,7 @@ def _upsert_question(
         tuple[str, str, bool, str | None]
         | tuple[str, str, bool, str | None, str]
     ] | None = None,
+    preserve_existing: bool = False,
 ) -> Question:
     # A retired bank must still resolve historical answers without snapshots.
     question = (
@@ -57,6 +65,9 @@ def _upsert_question(
         )
         .one_or_none()
     )
+    if question is not None and preserve_existing:
+        # Older participants keep the exact question and option rows they used.
+        return question
     if not question:
         question = Question(
             term_id=term.id,
@@ -122,7 +133,7 @@ def seed_database(db: Session) -> None:
                         )
                         active_question_ids.add(question.id)
 
-    from app.services.split_assessment import FOUR_TOPIC_BANK_VERSION, FOUR_TOPIC_BANK_VERSIONS, split_specs
+    from app.services.split_assessment import FOUR_TOPIC_BANK_VERSIONS, split_specs
     for bank_version in FOUR_TOPIC_BANK_VERSIONS:
         for index, item in enumerate(four_topic_terms(bank_version), start=len(SEED_TERMS) + 1):
             term = db.query(Term).filter(Term.slug == item["slug"]).one_or_none()
@@ -153,8 +164,10 @@ def seed_database(db: Session) -> None:
                             construct_key=assessment_construct_key(item["slug"], phase, bank_version=bank_version),
                             variant_key=spec["variant_key"],
                             options=spec["options"],
+                            preserve_existing=bank_version != FOUR_TOPIC_BANK_VERSION,
                         )
-                        if bank_version == FOUR_TOPIC_BANK_VERSION:
+                        if bank_version in {FOUR_TOPIC_V4_BANK_VERSION, FOUR_TOPIC_BANK_VERSION}:
+                            question.is_active = True
                             active_question_ids.add(question.id)
 
     for term in db.query(Term).all():

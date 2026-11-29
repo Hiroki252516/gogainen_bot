@@ -7,7 +7,12 @@ from typing import Any
 
 import yaml
 
-from app.core.question_sets import ASSESSMENT_BANK_VERSION, LEARNING_CONTENT_VERSION
+from app.core.question_sets import (
+    ASSESSMENT_BANK_VERSION,
+    FOUR_TOPIC_BANK_VERSION,
+    FOUR_TOPIC_V4_BANK_VERSION,
+    LEARNING_CONTENT_VERSION,
+)
 
 
 CONTENT_DIR = Path(__file__).with_name("content")
@@ -40,6 +45,7 @@ FOUR_TOPIC_FUNDAMENTALS_V1_PATH = STANDARD_CONTENT_DIR / "four_topic_fundamental
 FOUR_TOPIC_FUNDAMENTALS_V2_PATH = STANDARD_CONTENT_DIR / "four_topic_fundamentals_v2.yml"
 FOUR_TOPIC_FUNDAMENTALS_V3_PATH = STANDARD_CONTENT_DIR / "four_topic_fundamentals_v3.yml"
 FOUR_TOPIC_FUNDAMENTALS_V4_PATH = STANDARD_CONTENT_DIR / "four_topic_fundamentals_v4.yml"
+FOUR_TOPIC_FUNDAMENTALS_V5_PATH = STANDARD_CONTENT_DIR / "four_topic_fundamentals_v5.yml"
 ACTIVE_TERM_SLUGS = ("llm_knowledge", "multi_agent", "memory_process")
 FOUR_TOPIC_TERM_SLUGS = ("transformer", "llm_training_stages", "multi_agent_four_topic", "memory_process_four_topic")
 QUESTION_PHASES = ("pretest", "retest")
@@ -465,22 +471,26 @@ def content_term(term_slug: str) -> dict[str, Any]:
     return next(term for term in four_topic_terms() if term["slug"] == term_slug)
 
 
-def teaching_target_for_option(term_slug: str, option_label: str) -> dict[str, Any] | None:
-    targets = (load_content().get("teaching_targets") or {}).get(term_slug) or {}
-    target = targets.get(option_label)
-    if target is None:
-        term = next((item for item in four_topic_terms() if item["slug"] == term_slug), None)
-        target = (term or {}).get("teaching_targets", {}).get(option_label)
+def teaching_target_for_option(
+    term_slug: str, option_label: str, *, bank_version: str = FOUR_TOPIC_BANK_VERSION
+) -> dict[str, Any] | None:
+    if term_slug in FOUR_TOPIC_TERM_SLUGS:
+        term = next(item for item in four_topic_terms(bank_version) if item["slug"] == term_slug)
+        target = term.get("teaching_targets", {}).get(option_label)
+    else:
+        targets = (load_content().get("teaching_targets") or {}).get(term_slug) or {}
+        target = targets.get(option_label)
     return deepcopy(target) if isinstance(target, dict) else None
 
 
-@lru_cache(maxsize=4)
-def four_topic_terms(bank_version: str = "split-actions-four-topic-v4") -> tuple[dict[str, Any], ...]:
+@lru_cache(maxsize=5)
+def four_topic_terms(bank_version: str = FOUR_TOPIC_BANK_VERSION) -> tuple[dict[str, Any], ...]:
     paths = {
         "split-actions-four-topic-v1": FOUR_TOPIC_FUNDAMENTALS_V1_PATH,
         "split-actions-four-topic-v2": FOUR_TOPIC_FUNDAMENTALS_V2_PATH,
         "split-actions-four-topic-v3": FOUR_TOPIC_FUNDAMENTALS_V3_PATH,
-        "split-actions-four-topic-v4": FOUR_TOPIC_FUNDAMENTALS_V4_PATH,
+        FOUR_TOPIC_V4_BANK_VERSION: FOUR_TOPIC_FUNDAMENTALS_V4_PATH,
+        FOUR_TOPIC_BANK_VERSION: FOUR_TOPIC_FUNDAMENTALS_V5_PATH,
     }
     path = paths.get(bank_version)
     if path is None:
