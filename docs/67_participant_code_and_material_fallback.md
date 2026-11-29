@@ -1,8 +1,8 @@
 # 仕様版67：参加者用コード保存と教材生成フォールバックの統合
 
-## 現行protocol
+## 仕様版67のprotocol
 
-仕様版67 / `experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1`を新規参加者へ適用する。仕様版66で別々に記録された「参加者用コードを研究データへ保存」と「教材生成を最大2回検証して初回候補へfallback」の両方を統合する。問題バンク、採点、学習進行、事前・事後アンケート、評価指標、教材prompt・Schemaは変更しない。
+仕様版67 / `experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1`を新規参加者へ適用していた。仕様版68への切替後も、有効なCookieがあれば既存の参加者はv4で再開できる。仕様版66で別々に記録された「参加者用コードを研究データへ保存」と「教材生成を最大2回検証して初回候補へfallback」の両方を統合する。問題バンク、採点、学習進行、事前・事後アンケート、評価指標、教材prompt・Schemaは変更しない。
 
 ## 参加者用コード
 

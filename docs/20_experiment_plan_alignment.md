@@ -1,8 +1,12 @@
 # 実験計画書との対応と実装判断
 
-## 仕様版67：参加者コード保存と教材生成fallbackの統合（現行）
+## 仕様版68：LLMの学習段階の選択肢改訂（現行）
 
-現行protocolは`experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1`。仕様版65の実験条件を維持し、参加者用コードを半角数字1〜64桁で検証してParticipant.idとは別の一意な`Participant.participant_code`へ保存する。参加者用コードは研究ログ・CSV/XLSX・参加者別ファイル名へ出力し、AI入力・アプリログ・ブラウザー永続領域へ含めず、冪等性記録にはSHA-256 fingerprintだけを保存する。教材生成は最大2候補を検証し、両方不合格でも初回の表示可能候補を返す。安全性不合格も返却され得るため正答漏えいの可能性があり、候補がなければ503とする。仕様版64は有効な既存Cookieで再開可能。仕様版65以下と仕様版66の旧protocolは閲覧専用とし、保存済みデータは変更しない。詳細は[統合仕様](67_participant_code_and_material_fallback.md)、[運用](19_experiment_operation_runbook.md)、[データモデル](07_data_model.md)、[API](08_backend_api_spec.md)を参照する。実装内容は尺度・教材・研究上の妥当性や承認を意味しない。
+新規参加者は仕様版68 / `experiment-plan-2026-11-29-four-topic-post-training-wording-v1`で登録し、4用語版v5を使う。Cを事後学習の目的、Fを重みの初期化に関する誤信念、Iを性能評価との取り違えとして更新し、F・Iの訂正情報も対応させる。仕様版64・67は有効な既存Cookieでv4を利用できる。v4とv5は別の問題キーを使い、仮説集計もprotocolごとに分ける。[4用語版の仕様](51_four_topic_foundation_mode.md)
+
+## 仕様版67：参加者コード保存と教材生成fallbackの統合
+
+仕様版67のprotocolは`experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1`。仕様版65の実験条件を維持し、参加者用コードを半角数字1〜64桁で検証してParticipant.idとは別の一意な`Participant.participant_code`へ保存する。参加者用コードは研究ログ・CSV/XLSX・参加者別ファイル名へ出力し、AI入力・アプリログ・ブラウザー永続領域へ含めず、冪等性記録にはSHA-256 fingerprintだけを保存する。教材生成は最大2候補を検証し、両方不合格でも初回の表示可能候補を返す。安全性不合格も返却され得るため正答漏えいの可能性があり、候補がなければ503とする。仕様版64は有効な既存Cookieで再開可能。仕様版65以下と仕様版66の旧protocolは閲覧専用とし、保存済みデータは変更しない。詳細は[統合仕様](67_participant_code_and_material_fallback.md)、[運用](19_experiment_operation_runbook.md)、[データモデル](07_data_model.md)、[API](08_backend_api_spec.md)を参照する。実装内容は尺度・教材・研究上の妥当性や承認を意味しない。
 
 ## 仕様版66の履歴protocol
 

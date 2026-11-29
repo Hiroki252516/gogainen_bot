@@ -12,13 +12,18 @@ import yaml
 from fastapi import HTTPException
 
 from app.core.experiment_spec import CURRENT_EXPERIMENT_SPEC_VERSION
-from app.core.question_sets import ASSESSMENT_BANK_VERSIONS, STANDARD
+from app.core.question_sets import (
+    ASSESSMENT_BANK_VERSIONS,
+    FOUR_TOPIC_BANK_VERSION,
+    FOUR_TOPIC_V4_BANK_VERSION,
+    STANDARD,
+    assessment_bank_for_participant,
+)
 from app.seed.content_loader import four_topic_terms, teaching_target_for_option
 from app.seed.import_split_assessment_draft import validate
 
 
 TERMS = ("llm_knowledge", "multi_agent", "memory_process")
-FOUR_TOPIC_BANK_VERSION = "split-actions-four-topic-v4"
 PREVIOUS_FOUR_TOPIC_BANK_VERSION = "split-actions-four-topic-v3"
 HISTORICAL_FOUR_TOPIC_BANK_VERSION = "split-actions-four-topic-v2"
 OLDEST_FOUR_TOPIC_BANK_VERSION = "split-actions-four-topic-v1"
@@ -26,6 +31,7 @@ FOUR_TOPIC_BANK_VERSIONS = (
     OLDEST_FOUR_TOPIC_BANK_VERSION,
     HISTORICAL_FOUR_TOPIC_BANK_VERSION,
     PREVIOUS_FOUR_TOPIC_BANK_VERSION,
+    FOUR_TOPIC_V4_BANK_VERSION,
     FOUR_TOPIC_BANK_VERSION,
 )
 ROLES = ("correct", "M1", "M3", "unknown")
@@ -310,10 +316,11 @@ def generation_scope(db: Any, participant: Any, term: Any) -> tuple[dict, list[d
             topics.append(topic)
             if kind == "unknown":
                 continue
+            bank_version = assessment_bank_for_participant(participant)
             for option in _selected_options(db, attempt):
                 if option.is_correct or option.misconception_type not in {"M1", "M3"}:
                     continue
-                metadata = teaching_target_for_option(term.slug, option.option_label)
+                metadata = teaching_target_for_option(term.slug, option.option_label, bank_version=bank_version)
                 if not metadata:
                     raise split_data_error("split_correction_unavailable")
                 history.append({"source_type": "test", "phase": attempt.phase, "test_round": attempt.test_round, "question_body": topic, "is_correct": False, "selected_options": [{"label": option.option_label, "body": option.body}]})

@@ -1,8 +1,12 @@
 # 4用語版テスト問題モード
 
-## 現行条件（仕様版67・2026-11-29）
+## 現行条件（仕様版68・2026-11-29）
 
-新規参加者は仕様版67 / `experiment-plan-2026-11-29-participant-code-research-data-two-attempt-material-fallback-v1`で登録する。参加者用コードは半角数字1〜64桁を検証し、Participant.participant_codeへ保存する。Participant.idは生成UUID、display_codeは生成`P###`とする。参加者用コードは研究ログ・CSV/XLSXと参加者別ファイル名に使い、AI入力・アプリログ・ブラウザー永続領域には含めない。仕様版64の既存コードID、仕様版65・66の記録は保持し、有効な既存Cookieから再開できるのは仕様版64のみとする。仕様版65以下と仕様版66の旧protocolは読み取り専用。参加者APIは署名付きHttpOnly session cookieで認証する。4用語・4問・各10択、問題バンクv4、3択またはJ単独の採点、保存snapshotを使う確認問題、満点後早期終了を維持する。事前アンケートは`presurvey-four-topic-baseline-v12`で週あたりAI利用日数0〜7と理解度目安1・2・4・5を取得し、事後アンケートは`posttest-5point-v5`。
+新規参加者は仕様版68 / `experiment-plan-2026-11-29-four-topic-post-training-wording-v1`で登録する。参加者用コードは半角数字1〜64桁を検証し、Participant.participant_codeへ保存する。Participant.idは生成UUID、display_codeは生成`P###`とする。参加者用コードは研究ログ・CSV/XLSXと参加者別ファイル名に使い、AI入力・アプリログ・ブラウザー永続領域には含めない。仕様版64の既存コードID、仕様版65・66の記録は保持し、仕様版64と67は有効な既存Cookieからv4で再開できる。仕様版65以下と仕様版66の旧protocolは読み取り専用。参加者APIは署名付きHttpOnly session cookieで認証する。4用語・4問・各10択、問題バンクv5、3択またはJ単独の採点、保存snapshotを使う確認問題、満点後早期終了を維持する。事前アンケートは`presurvey-four-topic-baseline-v12`で週あたりAI利用日数0〜7と理解度目安1・2・4・5を取得し、事後アンケートは`posttest-5point-v5`。
+
+### 仕様版68の問題バンク改訂
+
+[4用語版v5](../backend/app/seed/content/standard/four_topic_fundamentals_v5.yml)では「LLMの学習段階」の選択肢C・F・IとF・Iの訂正情報を改訂する。Cは追加訓練の目的、Fは事前学習の重みを引き継ぐ仕組み、Iは性能評価と訓練の区別を扱う。仕様版64と67は有効Cookieで[4用語版v4](../backend/app/seed/content/standard/four_topic_fundamentals_v4.yml)を利用できる。問題の保存キーと教材生成に渡す訂正情報をバンク版で分け、仮説集計は仕様版・protocol別とする。
 
 ### 仕様版63の履歴条件（参加者コード導入・週次アンケート統合前）
 

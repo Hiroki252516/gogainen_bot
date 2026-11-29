@@ -39,6 +39,7 @@ from app.core.config import get_settings
 from app.core.experiment_spec import (
     CURRENT_EXPERIMENT_SPEC_VERSION,
     CURRENT_PROTOCOL_ID,
+    SPEC67_FOUR_TOPIC_V4_PROTOCOL,
     MAX_POST_PRETEST_TESTS,
     MAX_LEARNING_CONFIRMATION_ATTEMPTS,
     assert_current_experiment,
@@ -590,13 +591,15 @@ def _rag_context(term_slug: str, *parts: str | None) -> dict[str, Any]:
     )
 
 
-def _pretest_teaching_targets(term_slug: str, options: list[QuestionOption]) -> list[dict[str, Any]]:
+def _pretest_teaching_targets(
+    term_slug: str, options: list[QuestionOption], *, bank_version: str
+) -> list[dict[str, Any]]:
     """Build proposal-only targets from selected pretest distractors and seed metadata."""
     targets: list[dict[str, Any]] = []
     for option in sorted(options, key=lambda item: item.option_label):
         if option.is_correct or option.misconception_type not in {"M1", "M3"}:
             continue
-        metadata = teaching_target_for_option(term_slug, option.option_label)
+        metadata = teaching_target_for_option(term_slug, option.option_label, bank_version=bank_version)
         if not metadata:
             continue
         target = {
@@ -2461,7 +2464,11 @@ def _tutoring_generation_context(
         common_payload["glossary_reference"] = glossary_reference()
     if participant.group_condition == "proposed":
         selected_pretest_options = _selected_options(db, pretest_attempt) if pretest_attempt else []
-        pretest_targets = _pretest_teaching_targets(term.slug, selected_pretest_options)
+        pretest_targets = _pretest_teaching_targets(
+            term.slug,
+            selected_pretest_options,
+            bank_version=assessment_bank_for_participant(participant),
+        )
         primary_pretest_target = _primary_pretest_target(pretest_targets, active_misconception_type)
         diagnostic_options = [
             {
@@ -4126,7 +4133,7 @@ def admin_summary(db: Session) -> dict[str, Any]:
             for p in group_participants:
                 summary = (
                     _ensure_evaluation_summary(db, p)
-                    if is_current_registration(p)
+                    if is_current_registration(p) or (spec_version, protocol_id) == SPEC67_FOUR_TOPIC_V4_PROTOCOL
                     else db.get(EvaluationSummary, p.id)
                 )
                 if summary:
