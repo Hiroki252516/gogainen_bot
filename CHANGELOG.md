@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/Hiroki252516/gogainen_bot/compare/v0.7.0...v0.8.0) (2026-11-29)
+
+
+### Features
+
+* 学習教材生成の際に、検査基準を満たさない場合でも生成させるように変更 ([f1fe511](https://github.com/Hiroki252516/gogainen_bot/commit/f1fe511caa8e3561e2c9bded6c03ed348406ccbc))
+* 学習教材生成の際に、検査基準を満たさない場合でも生成させるように変更 ([a573fd2](https://github.com/Hiroki252516/gogainen_bot/commit/a573fd2d131d7866cb8c5307b698ebcc11d4b825)), closes [#396](https://github.com/Hiroki252516/gogainen_bot/issues/396)
+
 ## [0.7.0](https://github.com/Hiroki252516/gogainen_bot/compare/v0.6.0...v0.7.0) (2026-11-27)
 
 
