@@ -94,6 +94,30 @@ class AnalyzeStudyTests(unittest.TestCase):
             with self.assertRaises(AnalysisError):
                 load_participants(discover_inputs(Path(tmp)))
 
+    def test_discovery_prefers_normal_export_for_same_participant(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            header = "record_type,participant_id,participant_code,phase,value_json\n"
+            normal = root / "A1_logs.csv"
+            normal.write_text(header + 'participant,id1,1,,{}\n', encoding="utf-8")
+            (root / "A1_logs_excel_1.csv").write_text(
+                header + 'participant,id1,1,,{}\n', encoding="utf-8-sig")
+            other = root / "B1_logs_excel.csv"
+            other.write_text(header + 'participant,id2,2,,{}\n', encoding="utf-8")
+            with self.assertWarns(UserWarning):
+                paths = discover_inputs(root)
+            self.assertEqual(set(paths), {normal, other})
+            self.assertEqual(len(load_participants(paths)), 2)
+
+    def test_discovery_does_not_discard_different_ids_with_same_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, ident in (("A1_logs.csv", "id1"), ("A1_logs_excel.csv", "id2")):
+                (root / name).write_text(
+                    "record_type,participant_id,participant_code,phase,value_json\n"
+                    f"participant,{ident},1,,{{}}\n", encoding="utf-8")
+            self.assertEqual(len(discover_inputs(root)), 2)
+
     def test_phase_windows_match_term_and_ignore_prefetch(self):
         from datetime import datetime, timedelta
         subject = participant()

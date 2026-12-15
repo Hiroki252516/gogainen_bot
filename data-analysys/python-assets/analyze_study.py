@@ -13,6 +13,7 @@ import json
 import re
 import statistics
 import sys
+import warnings
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -313,17 +314,54 @@ def _normalize_metadata(participant: ParticipantData, metadata: dict[str, Any], 
             setattr(participant, field_name, value)
 
 
+def _input_participant_ids(path: Path) -> set[str]:
+    """Return IDs for conservative matching of normal and Excel exports."""
+    csv.field_size_limit(max(csv.field_size_limit(), 16 * 1024 * 1024))
+    try:
+        with path.open("r", newline="", encoding="utf-8-sig") as source:
+            reader = csv.DictReader(source)
+            if not reader.fieldnames or "participant_id" not in reader.fieldnames:
+                return set()
+            ids = set()
+            for row in reader:
+                if not row.get("participant_id"):
+                    return set()
+                ids.add(row["participant_id"])
+            return ids
+    except (OSError, UnicodeError, csv.Error) as exc:
+        raise AnalysisError(f"入力CSVを確認できません: {path}") from exc
+
+
 def discover_inputs(input_dir: Path) -> list[Path]:
     for name in ("overview.csv", "overview_excel.csv"):
         candidate = input_dir / name
         if candidate.is_file():
             return [candidate]
-    participant_files = sorted(
-        path for path in input_dir.glob("*.csv")
-        if re.fullmatch(r".+_logs(?:_excel)?(?:_\d+)?[.]csv", path.name)
-    )
-    if participant_files:
-        return participant_files
+    pattern = re.compile(r"(?P<name>.+)_logs(?P<excel>_excel)?(?:_\d+)?[.]csv")
+    candidates = []
+    for path in sorted(input_dir.glob("*.csv")):
+        match = pattern.fullmatch(path.name)
+        if match and path.is_file():
+            candidates.append((path, match["name"], bool(match["excel"])))
+    if candidates:
+        normal = defaultdict(list)
+        for path, name, excel in candidates:
+            if not excel:
+                normal[name].append(path)
+        selected = []
+        for path, name, excel in candidates:
+            # Only prefer a normal export when the filename and participant IDs agree.
+            if excel and normal[name]:
+                ids = _input_participant_ids(path)
+                if ids and any(ids == _input_participant_ids(other) for other in normal[name]):
+                    warnings.warn(
+                        f"{path.name}は同じ参加者の通常CSVがあるため自動検出から除外しました。"
+                        "別の版を使う場合は--inputで指定してください。",
+                        UserWarning,
+                    )
+                    continue
+            selected.append(path)
+        return selected
     raise AnalysisError(
         f"{input_dir}にoverview.csv、overview_excel.csv、または参加者別ログCSVがありません。"
     )
