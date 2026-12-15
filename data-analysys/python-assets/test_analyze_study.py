@@ -183,6 +183,55 @@ class AnalyzeStudyTests(unittest.TestCase):
         self.assertEqual(row["h3_status"], "eligible_not_reached")
         self.assertFalse(row["h3_retest_mastery_reached"])
 
+    def test_survey_selection_uses_timestamp_and_responses_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "overview.csv"
+            records = [
+                ("participant", "", {"group_condition": "control"}),
+                ("survey", "presurvey", {
+                    "created_at": "2026-01-01T10:00:00+09:00",
+                    "responses_json": {"general_ratings": {"ai_usage_days_per_week": 6}},
+                }),
+                ("survey", "presurvey", {
+                    "created_at": "2026-01-01T00:30:00Z",
+                    "responses": {"general_ratings": {"ai_usage_days_per_week": 1}},
+                }),
+                ("survey", "posttest", {
+                    "created_at": "2026-01-01T10:00:00+09:00",
+                    "responses": "invalid",
+                    "responses_json": {"general_ratings": {"system_usability": 4},
+                                       "material_ratings": {"clarity": 5}},
+                }),
+                ("survey", "posttest", {
+                    "created_at": "2026-01-01T00:30:00Z",
+                    "responses": {"general_ratings": {"system_usability": 1}},
+                }),
+            ]
+            with source.open("w", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                writer.writerow(["record_type", "participant_id", "participant_code", "phase", "value_json"])
+                for kind, phase, data in records:
+                    writer.writerow([kind, "internal", "P001", phase, json.dumps(data)])
+            subject = load_participants([source])[0]
+            subject.viewed_material = True
+            row = participant_metrics(subject)
+            self.assertEqual(row["ai_days"], 6)
+            self.assertEqual(row["usability"], 4)
+            self.assertEqual(row["h4_clarity_value"], 5)
+
+    def test_malformed_survey_sections_are_treated_as_missing(self):
+        subject = participant()
+        subject.presurvey = {"general_ratings": ["bad"], "prior_term_exposure": "bad"}
+        subject.viewed_material = True
+        subject.surveys.append(("2026-01-01", 1, {
+            "responses": {"general_ratings": "bad", "material_ratings": []},
+        }))
+        row = participant_metrics(subject)
+        self.assertIsNone(row["ai_days"])
+        self.assertIsNone(row["exposure_count"])
+        self.assertIsNone(row["usability"])
+        self.assertEqual(row["h4_clarity_status"], "unanswered")
+
     def test_h4_separates_numeric_not_evaluable_missing_and_not_viewed(self):
         viewer = participant("P001")
         viewer.viewed_material = True

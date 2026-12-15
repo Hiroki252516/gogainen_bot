@@ -121,6 +121,7 @@ class ParticipantData:
     turns: dict[str, tuple] = field(default_factory=dict)
     ends: dict[str, datetime | None] = field(default_factory=dict)
     presurvey: dict = field(default_factory=dict)
+    presurveys: list[tuple[str, int, dict[str, Any]]] = field(default_factory=list)
     has_participant_record: bool = False
     attempts: dict[str, dict[str, Attempt]] = field(default_factory=lambda: defaultdict(dict))
     duplicate_items: set[tuple[str, str]] = field(default_factory=set)
@@ -185,21 +186,21 @@ def _minutes(start, end):
 
 
 def _supplement(p, rounds, survey):
-    pre = p.presurvey
-    general = pre.get("general_ratings") or {}
-    exposure = pre.get("prior_term_exposure") or {}
-    post = (survey or {}).get("responses") or {}
+    pre = _as_dict(p.presurvey)
+    general = _as_dict(pre.get("general_ratings"))
+    exposure = _as_dict(pre.get("prior_term_exposure"))
+    post = _survey_responses(survey)
     row = {
         "ai_days": general.get("ai_usage_days_per_week"),
         "exposure_count": sum(x == "experienced" for x in exposure.values()) if len(exposure) == 6 else None,
-        "usability": (post.get("general_ratings") or {}).get("system_usability"),
+        "usability": _as_dict(post.get("general_ratings")).get("system_usability"),
         "comment_present": int(bool(str(survey.get("free_comment") or "").strip())) if survey else None,
         "total_minutes": _minutes(p.started, p.completed),
     }
     if rounds["retest_2"]["complete"]:
         row["retest_2_total_minutes"] = row["total_minutes"]
     for key in ("goal_aligned_output", "revise_instructions", "verify_with_sources"):
-        row[key] = (general.get("ai_proficiency") or {}).get(key)
+        row[key] = _as_dict(general.get("ai_proficiency")).get(key)
     for key in ("ai_days", "usability", "goal_aligned_output", "revise_instructions", "verify_with_sources"):
         value = str(row[key])
         valid = "01234567" if key == "ai_days" else "12345"
@@ -439,7 +440,7 @@ def load_participants(paths: Iterable[Path]) -> list[ParticipantData]:
                     else:
                         items[str(term_slug)] = attempt
                 elif record_type == "survey" and (row.get("phase") or metadata.get("phase")) == "presurvey":
-                    participant.presurvey = metadata.get("responses") or {}
+                    participant.presurveys.append((str(_first(metadata.get("created_at"), row.get("event_time"), "")), line_number, metadata))
                 elif record_type == "tutor_session":
                     if metadata.get("tutor_session_id"):
                         participant.ends[metadata["tutor_session_id"]] = _time(metadata.get("ended_at"))
@@ -468,6 +469,8 @@ def load_participants(paths: Iterable[Path]) -> list[ParticipantData]:
 
     code_owners: dict[tuple[str, str], str] = {}
     for participant in participants.values():
+        latest_pre = _latest_survey(participant.presurveys)
+        participant.presurvey = _survey_responses(latest_pre)
         if not participant.has_participant_record:
             raise AnalysisError("参加者ログにparticipantレコードがありません。全体ログまたは完全な参加者別ログを指定してください。")
         if participant.test_content_mode == "four_topic_fundamentals" and not participant.participant_code:
@@ -541,10 +544,26 @@ def _same_type_result(
     return {"status": "observed", "same": same, "errors": len(eligible_terms), "rate": same / len(eligible_terms)}
 
 
-def _latest_posttest(participant: ParticipantData) -> dict[str, Any] | None:
-    if not participant.surveys:
+def _as_dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _survey_responses(survey: dict[str, Any] | None) -> dict:
+    survey = _as_dict(survey)
+    return _as_dict(survey.get("responses")) or _as_dict(survey.get("responses_json"))
+
+
+def _latest_survey(records: list[tuple[str, int, dict[str, Any]]]) -> dict[str, Any] | None:
+    if not records:
         return None
-    return max(participant.surveys, key=lambda record: (record[0], record[1]))[2]
+    # Normalize offsets before comparison; use the ID and row order for ties.
+    return max(records, key=lambda record: (
+        _time(record[0]) or datetime.min, str(record[2].get("id") or ""), record[1]
+    ))[2]
+
+
+def _latest_posttest(participant: ParticipantData) -> dict[str, Any] | None:
+    return _latest_survey(participant.surveys)
 
 
 def _rating_status(key: str, viewed: bool, survey: dict[str, Any] | None) -> tuple[str, int | None]:
@@ -552,8 +571,8 @@ def _rating_status(key: str, viewed: bool, survey: dict[str, Any] | None) -> tup
         return "not_viewed", None
     if survey is None:
         return "missing_survey", None
-    responses = survey.get("responses") or survey.get("responses_json") or {}
-    ratings = responses.get("material_ratings") if isinstance(responses, dict) else None
+    responses = _survey_responses(survey)
+    ratings = responses.get("material_ratings")
     if not isinstance(ratings, dict):
         return "unanswered", None
     value = ratings.get(key)
