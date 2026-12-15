@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from analyze_study import (
+    AnalysisError, discover_inputs, load_participants,
     MATERIAL_ITEMS,
     TERM_SLUGS,
     ParticipantData,
@@ -50,6 +51,70 @@ class AnalyzeStudyTests(unittest.TestCase):
         self.assertEqual(row["h2_pretest_to_retest_1_same_count"], 1)
         self.assertEqual(row["h2_pretest_to_retest_1_error_count"], 2)
         self.assertEqual(row["h2_pretest_to_retest_1_rate"], 0.5)
+
+    def test_second_pair_and_mastery_denominators(self):
+        early, later, missed = [participant(code) for code in ("one", "two", "three")]
+        for subject in (early, later, missed):
+            add_round(subject, "pretest", 0)
+        add_round(early, "retest_1", 4)
+        for subject in (later, missed):
+            add_round(subject, "retest_1", 2, {TERM_SLUGS[2]: "M1", TERM_SLUGS[3]: "M3"})
+        add_round(later, "retest_2", 4)
+        rows = {(r["hypothesis"], r["comparison"]): r for r in summarize_group([early, later, missed])}
+        h1 = rows["H1", "retest_1_to_retest_2"]
+        self.assertEqual((h1["observed_count"], h1["not_applicable_count"], h1["missing_count"]), (1, 1, 1))
+        self.assertEqual((h1["before_mean_percent"], h1["after_mean_percent"], h1["mean"]), (50, 100, 50))
+        self.assertEqual(rows["H2", "retest_1_to_retest_2"]["pooled_denominator"], 2)
+        self.assertEqual(rows["H3", "retest_1_mastery"]["rate"], 1 / 3)
+        self.assertEqual(rows["H3", "retest_2_mastery"]["rate"], 1)
+        self.assertEqual(rows["H3", "retest_1_or_retest_2_mastery"]["rate"], 2 / 3)
+
+    def test_aggregates_rates_per_person_and_per_problem(self):
+        a, b = participant("a"), participant("b")
+        for subject in (a, b):
+            add_round(subject, "pretest", 0)
+        add_round(a, "retest_1", 3, {TERM_SLUGS[3]: "M1"})
+        add_round(a, "retest_2", 3, {TERM_SLUGS[3]: "M1"})
+        add_round(b, "retest_1", 0, dict.fromkeys(TERM_SLUGS, "M3"))
+        add_round(b, "retest_2", 4)
+        row = next(r for r in summarize_group([a, b]) if r["hypothesis"] == "H2"
+                   and r["comparison"] == "retest_1_to_retest_2")
+        self.assertEqual((row["mean"], row["rate"]), (0.5, 0.2))
+
+    def test_excel_inputs_with_shared_code_in_distinct_groups(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, group in (("a_logs_excel.csv", "control"), ("b_logs_excel_1.csv", "proposed")):
+                with (Path(tmp) / name).open("w", newline="", encoding="utf8") as f:
+                    w = csv.writer(f)
+                    w.writerow(["record_type", "participant_id", "participant_code", "phase", "value_json"])
+                    w.writerow(["participant", name, "1", "", json.dumps({"group_condition": group})])
+            paths = discover_inputs(Path(tmp))
+            self.assertEqual(len(load_participants(paths)), 2)
+            (Path(tmp) / "c_logs.csv").write_bytes(paths[0].read_bytes())
+            with self.assertRaises(AnalysisError):
+                load_participants(discover_inputs(Path(tmp)))
+
+    def test_phase_windows_match_term_and_ignore_prefetch(self):
+        from datetime import datetime, timedelta
+        subject = participant()
+        start = datetime(2026, 1, 1)
+        for i, name in enumerate(("pretest", "retest_1", "retest_2")):
+            add_round(subject, name, 3 if i < 2 else 4)
+            for attempt in subject.attempts[name].values():
+                attempt.shown = start + timedelta(minutes=10*i)
+                attempt.reviewed = attempt.shown + timedelta(minutes=1)
+        subject.ends["unused"] = start
+        for i in (1, 2):
+            view = start + timedelta(minutes=10*i-7)
+            subject.turns[str(i)] = (TERM_SLUGS[3], view, view + timedelta(minutes=i), str(i))
+            subject.ends[str(i)] = view + timedelta(minutes=i+1)
+        row = participant_metrics(subject)
+        self.assertEqual(row["learning_total_count"], 2)
+        self.assertEqual(row["learning_2_minutes"], 3)
+        self.assertEqual(row["learning_2_per_question"], 2)
+        self.assertEqual(row["retest_2_minutes"], 1)
+        del subject.ends["2"]
+        self.assertIsNone(participant_metrics(subject).get("learning_2_minutes"))
 
     def test_pretest_perfect_is_excluded_from_learning_hypotheses(self):
         subject = participant()
