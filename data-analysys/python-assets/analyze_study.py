@@ -164,7 +164,7 @@ for _round in ROUND_LABELS:
     if _round != "pretest":
         PARTICIPANT_COLUMNS.append(f"h3_{_round}_mastery")
 SUMMARY_COLUMNS.extend(["before_mean_percent", "after_mean_percent", "improved_count",
-                        "unchanged_count", "declined_count", "total", "m1_count", "m3_count", "unknown_count"])
+                        "unchanged_count", "declined_count", "total", "m1_count", "m3_count", "unknown_count", "unclassified_count"])
 
 
 def _time(value: Any) -> datetime | None:
@@ -733,13 +733,19 @@ def summarize_group(participants: list[ParticipantData]) -> list[dict[str, Any]]
             row.update(eligible_count=count-skipped, observed_count=size, not_applicable_count=skipped,
                        missing_count=count-skipped-size,
                        numerator=correct, denominator=len(values), rate=correct / len(values) if values else "",
-                       m1_count=values.count("M1"), m3_count=values.count("M3"), unknown_count=values.count("unknown"))
+                       m1_count=values.count("M1"), m3_count=values.count("M3"), unknown_count=values.count("unknown"),
+                       unclassified_count=sum(v not in {"correct", "M1", "M3", "unknown"} for v in values))
             output.append(row)
 
     for key, label in EXTRA.items():
         values = [m[key] for m in metrics.values() if m.get(key) is not None]
         row = base("descriptive", key, item_key=key, item_label=label)
-        skipped = sum(m.get("h3_retest_1_mastery") is True and m.get(key) is None for m in metrics.values()) if key.startswith(("learning_2_", "retest_2_")) else 0
+        skipped = sum(
+            m.get(key) is None and (
+                (key.startswith(("learning_", "retest_")) and m["pretest_perfect"])
+                or (key.startswith(("learning_2_", "retest_2_")) and m.get("h3_retest_1_mastery") is True)
+            ) for m in metrics.values()
+        )
         row.update(eligible_count=count-skipped, observed_count=len(values), missing_count=count-skipped-len(values),
                    not_applicable_count=skipped, mean=statistics.mean(values) if values else "",
                    median=statistics.median(values) if values else "", total=sum(values) if values else "")
@@ -893,13 +899,13 @@ def create_report(participants: list[ParticipantData], summaries: list[dict[str,
                 _format_number(row["experimental_minus_control"]),
             ))
     lines.extend(("", "## 各テストの正答数と誤答タイプ", "",
-                  "| 仕様版 | 群 | 回 | 問題 | 正答/回答 | 正答率 | M1 | M3 | わからない |",
-                  "|---|---|---|---|---:|---:|---:|---:|---:|"))
+                  "| 仕様版 | 群 | 回 | 問題 | 正答/回答 | 正答率 | M1 | M3 | わからない | 未分類 |",
+                  "|---|---|---|---|---:|---:|---:|---:|---:|---:|"))
     for r in summaries:
         if r["hypothesis"] == "accuracy":
             lines.append(f"| {r['experiment_spec_version']} | {r['group_label']} | {ROUND_NAMES[r['comparison']]} | "
                          f"{r['item_label']} | {r['numerator']}/{r['denominator']} | {_percent(r['rate'])} | "
-                         f"{r['m1_count']} | {r['m3_count']} | {r['unknown_count']} |")
+                         f"{r['m1_count']} | {r['m3_count']} | {r['unknown_count']} | {r['unclassified_count']} |")
     lines.extend(("", "## 学習した問題数・所要時間・アンケート", "",
                   "所要時間は各段階の参加者に限って集計。1問あたりの時間は教材閲覧開始から回答までの参加者別平均。", "",
                   "| 仕様版 | 群 | 項目 | n | 平均 | 中央値 | 合計（問・件） | 実験群−統制群 |",

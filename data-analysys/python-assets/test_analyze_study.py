@@ -125,6 +125,33 @@ class AnalyzeStudyTests(unittest.TestCase):
         self.assertEqual(row["h2_pretest_to_retest_1_status"], "pretest_perfect_excluded")
         self.assertEqual(row["h3_status"], "pretest_perfect_excluded")
 
+    def test_accuracy_separates_unknown_and_unclassified_errors(self):
+        subject = participant()
+        add_round(subject, "pretest", 1, {
+            TERM_SLUGS[1]: "M1", TERM_SLUGS[2]: "unknown",
+        })
+        row = next(r for r in summarize_group([subject])
+                   if r["hypothesis"] == "accuracy" and r["comparison"] == "pretest"
+                   and r["item_key"] == "all")
+        self.assertEqual((row["numerator"], row["m1_count"], row["m3_count"],
+                          row["unknown_count"], row["unclassified_count"]), (1, 1, 0, 1, 1))
+
+    def test_descriptive_skips_are_distinct_from_missing_data(self):
+        perfect, early, incomplete = [participant(code) for code in ("perfect", "early", "incomplete")]
+        add_round(perfect, "pretest", 4)
+        add_round(early, "pretest", 2)
+        add_round(early, "retest_1", 4)
+        add_round(incomplete, "pretest", 2)
+        rows = {(r["hypothesis"], r["comparison"]): r
+                for r in summarize_group([perfect, early, incomplete])}
+        for key in ("learning_1_count", "learning_total_count", "retest_1_minutes"):
+            row = rows["descriptive", key]
+            self.assertEqual((row["not_applicable_count"], row["missing_count"]), (1, 2))
+        for key in ("learning_2_count", "retest_2_minutes", "retest_2_total_minutes"):
+            row = rows["descriptive", key]
+            self.assertEqual((row["not_applicable_count"], row["missing_count"]), (2, 1))
+        self.assertEqual(rows["descriptive", "total_minutes"]["not_applicable_count"], 0)
+
     def test_uncompleted_retests_count_as_not_reached_for_h3(self):
         subject = participant()
         add_round(subject, "pretest", 3)
